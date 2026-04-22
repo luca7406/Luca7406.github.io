@@ -1,0 +1,3188 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="UTF-8">
+<title>형명 판독기 - v7.7.1</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://unpkg.com">
+<link rel="preconnect" href="https://tessdata.projectnaptha.com">
+<style>
+  :root { --gap:12px; --card:#fff; --bd:#d1d5db; --txt:#1f1f3a; --mut:#555; --bg:#f5f5f7; }
+  * { box-sizing:border-box; }
+  body{font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;margin:16px;line-height:1.4;background:var(--bg);color:var(--txt);}
+  h1{font-size:1.35rem;margin:0 0 8px;}
+  .flex{display:flex;gap:var(--gap);align-items:flex-start;flex-wrap:wrap;}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;box-shadow:0 2px 6px rgba(0,0,0,.05);min-width:280px;flex:1 1 320px;}
+  input,button,textarea{font-size:.95rem;border:1px solid #aaa;border-radius:8px;padding:8px;background:#fff}
+  button{cursor:pointer}
+  textarea{resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .small{font-size:.8rem;color:var(--mut);margin-top:4px}
+  .result{margin-top:12px;border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#fff;white-space:normal}
+  .result .table-container{overflow-x:auto}
+  .result table{width:100%;border-collapse:collapse;margin-top:6px}
+  .result th,.result td{border:1px solid #ddd;padding:8px;text-align:left}
+  .result th{background:#f0f0f0;font-weight:600}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .stack>*{display:block;width:100%;margin-top:6px}
+  .family-list button{width:calc(100% - 56px);margin:0 6px 6px 0}
+  .family-item{display:flex;align-items:center}
+  .del-btn{background:#fee2e2;border-color:#fecaca;color:#991b1b;padding:6px 10px;border-radius:8px}
+  .addline{display:flex;gap:8px;align-items:center;margin:6px 0}
+  .slot-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+  .slot-box{flex:1;min-width:140px}
+  #err{display:none;margin:8px 0;padding:10px;border-radius:8px;background:#fee2e2;border:1px solid #fecaca;color:#7f1d1d}
+  #roiBox{display:none;border:1px dashed #94a3b8;border-radius:10px;padding:8px;background:#f8fafc}
+  #roiCanvas{border:1px solid #cbd5e1;border-radius:8px;max-width:100%;touch-action:none}
+  #roiOverlayHint{font-size:.85rem;color:#334155;margin-top:4px}
+  @media (max-width:640px){
+    .flex{flex-direction:column}
+    .card{flex:1 1 100%}
+    .row{flex-direction:column}
+  }
+</style>
+<script src="https://unpkg.com/tesseract.js@5.1.0/dist/tesseract.min.js" crossorigin="anonymous"></script>
+</head>
+<body>
+<!-- 설정 JSON: 이 블록이 ‘저장’으로 갱신됩니다 -->
+<script id="familyData" type="application/json">{
+  "Susol": {
+    "display": "Susol ACB",
+    "storageKey": "Susol",
+    "slotLens": [
+      2,
+      2,
+      1,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1,
+      2,
+      2
+    ],
+    "slotLabels": [
+      "고유형식",
+      "Ampere Frame",
+      "외형구분 및 상배열 구분",
+      "극수",
+      "정격전류",
+      "설치방식",
+      "모터전원",
+      "투입전원",
+      "트립전원",
+      "보조접점 및 Charge방식",
+      "Trip Relay type",
+      "통신(MODBUS) & 보호기능",
+      "제어전원 & 주파수",
+      "UVT",
+      "Option"
+    ],
+    "maps": [
+      {
+        "AH": "고차단형",
+        "DH": "Switch Disconnector"
+      },
+      {
+        "10": "1000AF",
+        "13": "1250AF",
+        "16": "1600AF",
+        "20": "2000AF",
+        "25": "2500AF",
+        "32": "3200AF",
+        "40": "4000AF",
+        "50": "5000AF",
+        "63": "6300AF",
+        "06": "630AF",
+        "08": "800AF"
+      },
+      {
+        "D": "630~2000AF 3P/4P 표준형 RST(N)",
+        "W": "630~2000AF 4P 역상형 (N)RST",
+        "E": "2000~4000AF 3P/4P 표준형 RST(N)",
+        "X": "2000~4000AF 4P 역상형 (N)RST",
+        "F": "4000/5000AF 3P/4P표준형 RST(N)",
+        "Y": "4000/5000AF 4P 역상형 (N)RST",
+        "G": "4000/5000/6300AF 3P/4P 표준형 RST(N)",
+        "Z": "4000/5000/6300AF 4P 역상형 (N)RST"
+      },
+      {
+        "3": "3극형(D,E,F,G type frame)",
+        "4": "4극형"
+      },
+      {
+        "10": "1000A",
+        "13": "1250A",
+        "16": "1600A",
+        "20": "2000A",
+        "25": "2500A",
+        "32": "3200A",
+        "40": "4000A",
+        "50": "5000A",
+        "63": "6300A",
+        "00": "Trip Relay & CT 없음",
+        "02": "200A",
+        "04": "400A",
+        "06": "630A",
+        "08": "800A"
+      },
+      {
+        "J": "인출형 수동접속",
+        "A": "인출형 자동접속",
+        "H": "고정형 상하 수평형",
+        "V": "고정형 상하 수직형",
+        "M": "고정형 상 수평형 하 수직형",
+        "N": "고정형 상 수직형 하 수평형",
+        "P": "고정형 상하 평면형"
+      },
+      {
+        "MA": "모터 N/A",
+        "M1": "AC/DC 100V~130V",
+        "M2": "AC/DC 200V~250V",
+        "M3": "DC 125V",
+        "M4": "DC 24V~30V",
+        "M5": "DC 48V~60V",
+        "M6": "AC 380V~415V",
+        "M7": "AC 440V~480V",
+        "M8": "AC 48V"
+      },
+      {
+        "D0": "투입코일 N/A",
+        "D1": "AC/DC 100V~130V",
+        "D2": "AC/DC 200V~250V",
+        "D3": "DC 125V",
+        "D4": "DC 24V~30V",
+        "D5": "DC 48V~60V",
+        "D6": "AC 380V~480V",
+        "D7": "AC 48V"
+      },
+      {
+        "D0": "트립코일 N/A",
+        "D1": "AC/DC 100V~130V",
+        "D2": "AC/DC 200V~250V",
+        "D3": "DC 125V",
+        "D4": "DC 24V~30V",
+        "D5": "DC 48V~60V",
+        "D6": "AC 380V~480V",
+        "D7": "AC 48V"
+      },
+      {
+        "AX": "표준형 OFF–Charge 3a3b",
+        "AC": "표준형 ON–Charge 3a3b",
+        "BX": "표준형 OFF–Charge 5a5b",
+        "BC": "표준형 ON–Charge 5a5b",
+        "HX 고용량 OFF–Charge 5a5b": "",
+        "HC": "고용량 ON–Charge 5a5b",
+        "CC": "표준형 ON–Charge 6a6b",
+        "JC": "고용량 ON–Charge 6a6b",
+        "GX": "고용량 OFF–Charge 3a3b",
+        "GC": "고용량 ON–Charge 3a3b",
+        "TX": "TCS OFF–Charge 4a4b",
+        "TC": "TCS ON–Charge 5a5b"
+      },
+      {
+        "0": "Trip Relay N/A",
+        "N": "Normal",
+        "A": "Ammeter",
+        "P": "Power meter",
+        "S": "Supreme meter"
+      },
+      {
+        "H": "L, S, I, G",
+        "D": "L, S, I, G + 통신",
+        "J": "L, S, I, Gext + 자사 공급 ZCT + 통신",
+        "Y": "L, S, I, Gext + 접지선 CT + 통신",
+        "O": "L, S, I, G + Neutral CT + 통신",
+        "S": "L,S,I,G + PTA (Pre trip alarm) +통신(기본)"
+      },
+      {
+        "0": "60Hz Self-Power N/A",
+        "1": "60Hz AC/DC 85V~264V N/A",
+        "2": "- DC 21V~54V N/A",
+        "3": "60Hz AC/DC 85V~264V Bluetooth",
+        "4": "- DC 21V~54V Bluetooth",
+        "5": "50Hz Self-Power N/A",
+        "6": "50Hz AC/DC 85V~264V N/A",
+        "7": "- DC 21V~54V N/A",
+        "8": "50Hz AC/DC 85V~264V Bluetooth",
+        "9": "- DC 21V~54V Bluetooth"
+      },
+      {
+        "U0": "UVT N/A",
+        "U1": "AC/DC 100V~130V",
+        "U2": "AC/DC 200V~250V",
+        "U3": "DC 125V",
+        "U4": "DC 24V~30V",
+        "U5": "DC 48V~60V",
+        "U6": "AC 380V~480V",
+        "U7": "AC 48V"
+      },
+      {}
+    ],
+    "optionMap": {
+      "AL": "알람접점 AL1 + 기계적리셋버튼 MRB",
+      "A1": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 110~130V)",
+      "A2": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB",
+      "A3": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(DC 110~125V)",
+      "A4": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 200~250V)",
+      "A5": "알람접점 AL1 + 기계적리셋버튼 MRB + AUTO RESET",
+      "A6": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB + AUTO RESET",
+      "A7": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(DC 110~125V) + AUTO RESET",
+      "A8": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 200~250V) + AUTO RESET",
+      "A9": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 110~130V) + AUTO RESET",
+      "Y2": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB(2b contact)",
+      "Y6": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB + AUTO RESET(2b contact)",
+      "Z2": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB(1a1b contact)",
+      "Z6": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB + AUTO RESET(1a1b contact)",
+      "C": "C Counter",
+      "S": "CS2 차지완료통신접점 (Charge switch communication)",
+      "B": "B 상시 Open형",
+      "B1": "B1 상시 Open형 S type",
+      "B2": "B2 상시 Close형",
+      "M": "MI 기계적 Interlock (Mechanical interlock)",
+      "D": "DI (Door Interlock) (Catcher type), MOC( Mechanism operated cell switch)",
+      "K": "K1 Key Lock",
+      "K2": "K2 Key Interlock Set",
+      "K3": "K3 Key Lock Double",
+      "R": "RCS 투입준비접점 (Ready to Close switch)",
+      "T": "TM 온도감시장치 (Temperature Monitoring)",
+      "H1": "SHT2 (보조트립코일) AC/DC 100~130V",
+      "H2": "SHT2 (보조트립코일) AC/DC 200~250V",
+      "H3": "SHT2 (보조트립코일) DC 125V",
+      "H4": "SHT2 (보조트립코일) DC 24~30V",
+      "H5": "SHT2 (보조트립코일) DC 48~60V",
+      "H6": "SHT2 (보조트립코일) AC 380~480V",
+      "H7": "SHT2 (보조트립코일) AC 48V",
+      "(-V)": "External외부 VDM",
+      "EXP": "수출용포장"
+    }
+  },
+  "Metasol": {
+    "display": "Metasol ACB",
+    "storageKey": "Metasol",
+    "slotLens": [
+      2,
+      2,
+      1,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1
+    ],
+    "slotLabels": [
+      "고유형식",
+      "Ampere Frame",
+      "외형구분 및 상배열 구분",
+      "극수",
+      "정격전류",
+      "설치방식",
+      "모터전원",
+      "투입전원",
+      "트립전원",
+      "보조접점 및 Charge방식",
+      "Trip Relay type",
+      "통신(MODBUS) & 보호기능",
+      "제어전원 & 주파수",
+      "UVT",
+      "Option"
+    ],
+    "maps": [
+      {
+        "AN": "표준형",
+        "AS": "고차단형",
+        "DN": "Switch Disconnector",
+        "DS": "Switch Disconnector"
+      },
+      {
+        "10": "1000AF",
+        "13": "1250AF",
+        "16": "1600AF",
+        "20": "2000AF",
+        "25": "2500AF",
+        "32": "3200AF",
+        "40": "4000AF",
+        "50": "5000AF",
+        "63": "6300AF",
+        "06": "630AF",
+        "08": "800AF"
+      },
+      {
+        "D": "630~2000AF 3P/4P 표준형 RST(N)",
+        "W": "630~2000AF 4P 역상형 (N)RST",
+        "E": "2000~4000AF 3P/4P 표준형 RST(N)",
+        "X": "2000~4000AF 4P 역상형 (N)RST",
+        "F": "4000/5000AF 3P/4P표준형 RST(N)",
+        "Y": "4000/5000AF 4P 역상형 (N)RST",
+        "G": "4000/5000/6300AF 3P/4P 표준형 RST(N)",
+        "Z": "4000/5000/6300AF 4P 역상형 (N)RST"
+      },
+      {
+        "3": "3극형(D,E,F,G type frame)",
+        "4": "4극형"
+      },
+      {
+        "10": "1000A",
+        "13": "1250A",
+        "16": "1600A",
+        "20": "2000A",
+        "25": "2500A",
+        "32": "3200A",
+        "40": "4000A",
+        "50": "5000A",
+        "63": "6300A",
+        "00": "Trip Relay & CT 없음",
+        "02": "200A",
+        "04": "400A",
+        "06": "630A",
+        "08": "800A"
+      },
+      {
+        "J": "인출형 수동접속",
+        "A": "인출형 자동접속",
+        "H": "고정형 상하 수평형",
+        "V": "고정형 상하 수직형",
+        "M": "고정형 상 수평형 하 수직형",
+        "N": "고정형 상 수직형 하 수평형",
+        "P": "고정형 상하 평면형"
+      },
+      {
+        "MA": "모터 N/A",
+        "M1": "AC/DC 100V~130V",
+        "M2": "AC/DC 200V~250V",
+        "M3": "DC 125V",
+        "M4": "DC 24V~30V",
+        "M5": "DC 48V~60V",
+        "M6": "AC 380V~415V",
+        "M7": "AC 440V~480V",
+        "M8": "AC 48V"
+      },
+      {
+        "D0": "투입코일 N/A",
+        "D1": "AC/DC 100V~130V",
+        "D2": "AC/DC 200V~250V",
+        "D3": "DC 125V",
+        "D4": "DC 24V~30V",
+        "D5": "DC 48V~60V",
+        "D6": "AC 380V~480V",
+        "D7": "AC 48V"
+      },
+      {
+        "D0": "트립코일 N/A",
+        "D1": "AC/DC 100V~130V",
+        "D2": "AC/DC 200V~250V",
+        "D3": "DC 125V",
+        "D4": "DC 24V~30V",
+        "D5": "DC 48V~60V",
+        "D6": "AC 380V~480V",
+        "D7": "AC 48V"
+      },
+      {
+        "AX": "표준형 OFF–Charge 3a3b",
+        "AC": "표준형 ON–Charge 3a3b",
+        "BX": "표준형 OFF–Charge 5a5b",
+        "BC": "표준형 ON–Charge 5a5b",
+        "HX 고용량 OFF–Charge 5a5b": "",
+        "HC": "고용량 ON–Charge 5a5b",
+        "CC": "표준형 ON–Charge 6a6b",
+        "JC": "고용량 ON–Charge 6a6b",
+        "GX": "고용량 OFF–Charge 3a3b",
+        "GC": "고용량 ON–Charge 3a3b",
+        "TX": "TCS OFF–Charge 4a4b",
+        "TC": "TCS ON–Charge 5a5b"
+      },
+      {
+        "0": "Trip Relay N/A",
+        "N": "Normal",
+        "A": "Ammeter",
+        "P": "Power meter",
+        "S": "Supreme meter"
+      },
+      {
+        "H": "L, S, I, G",
+        "D": "L, S, I, G + 통신",
+        "J": "L, S, I, Gext + 자사 공급 ZCT + 통신",
+        "Y": "L, S, I, Gext + 접지선 CT + 통신",
+        "O": "L, S, I, G + Neutral CT + 통신"
+      },
+      {
+        "0": "60Hz Self-Power N/A",
+        "1": "60Hz AC/DC 85V~264V N/A",
+        "2": "- DC 21V~54V N/A",
+        "3": "60Hz AC/DC 85V~264V Bluetooth",
+        "4": "- DC 21V~54V Bluetooth",
+        "5": "50Hz Self-Power N/A",
+        "6": "50Hz AC/DC 85V~264V N/A",
+        "7": "- DC 21V~54V N/A",
+        "8": "50Hz AC/DC 85V~264V Bluetooth",
+        "9": "- DC 21V~54V Bluetooth"
+      },
+      {
+        "U0": "UVT N/A",
+        "U1": "AC/DC 100V~130V",
+        "U2": "AC/DC 200V~250V",
+        "U3": "DC 125V",
+        "U4": "DC 24V~30V",
+        "U5": "DC 48V~60V",
+        "U6": "AC 380V~480V",
+        "U7": "AC 48V"
+      },
+      {}
+    ],
+    "optionMap": {
+      "AL": "알람접점 AL1 + 기계적리셋버튼 MRB",
+      "A1": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 110~130V)",
+      "A2": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB",
+      "A3": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(DC 110~125V)",
+      "A4": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 200~250V)",
+      "A5": "알람접점 AL1 + 기계적리셋버튼 MRB + AUTO RESET",
+      "A6": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB + AUTO RESET",
+      "A7": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(DC 110~125V) + AUTO RESET",
+      "A8": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 200~250V) + AUTO RESET",
+      "A9": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 110~130V) + AUTO RESET",
+      "Y2": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB(2b contact)",
+      "Y6": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB + AUTO RESET(2b contact)",
+      "Z2": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB(1a1b contact)",
+      "Z6": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB + AUTO RESET(1a1b contact)",
+      "C": "C Counter",
+      "S": "CS2 차지완료통신접점 (Charge switch communication)",
+      "B": "B 상시 Open형",
+      "B1": "B1 상시 Open형 S type",
+      "B2": "B2 상시 Close형",
+      "M": "MI 기계적 Interlock (Mechanical interlock)",
+      "D": "DI (Door Interlock) (Catcher type), MOC( Mechanism operated cell switch)",
+      "K": "K1 Key Lock",
+      "K2": "K2 Key Interlock Set",
+      "K3": "K3 Key Lock Double",
+      "R": "RCS 투입준비접점 (Ready to Close switch)",
+      "T": "TM 온도감시장치 (Temperature Monitoring)",
+      "H1": "SHT2 (보조트립코일) AC/DC 100~130V",
+      "H2": "SHT2 (보조트립코일) AC/DC 200~250V",
+      "H3": "SHT2 (보조트립코일) DC 125V",
+      "H4": "SHT2 (보조트립코일) DC 24~30V",
+      "H5": "SHT2 (보조트립코일) DC 48~60V",
+      "H6": "SHT2 (보조트립코일) AC 380~480V",
+      "H7": "SHT2 (보조트립코일) AC 48V"
+    }
+  },
+  "ACB Cradle": {
+    "display": "ACB Cradle",
+    "storageKey": "ACB Cradle",
+    "slotLens": [
+      2,
+      4,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2
+    ],
+    "slotLabels": [
+      "고유형식",
+      "정격전류 및 본체 Frame",
+      "극수",
+      "제어단자 접속방식",
+      "설치방식",
+      "안전 Shutter 유무",
+      "ARC Cover",
+      "슬롯7"
+    ],
+    "maps": [
+      {
+        "AL": "ACB Cradle"
+      },
+      {
+        "N06D": "AN-06D",
+        "N07D": "AN-07D",
+        "N08D": "AN-08D",
+        "N09D": "AN-09D",
+        "N10D": "AN-10D",
+        "N11D": "AN-11D",
+        "N12D": "AN-12D",
+        "N13D": "AN-13D",
+        "N14D": "AN-14D",
+        "N15D": "AN-15D",
+        "N16D": "AN-16D",
+        "S06D": "AS-06D",
+        "S07D": "AS-07D",
+        "S08D": "AS-08D",
+        "S09D": "AS-09D",
+        "S10D": "AS-10D",
+        "S11D": "AS-11D",
+        "S12D": "AS-12D",
+        "S13D": "AS-13D",
+        "S14D": "AS-14D",
+        "S15D": "AS-15D",
+        "S16D": "AS-16D",
+        "S20D": "AS-20D",
+        "N20E": "AN-20E",
+        "N21E": "AN-21E",
+        "N22E": "AN-22E",
+        "N23E": "AN-23E",
+        "N24E": "AN-24E",
+        "N25E": "AN-25E",
+        "N32E": "AN-32E",
+        "S20E": "AS-20E",
+        "S21E": "AS-21E",
+        "S22E": "AS-22E",
+        "S23E": "AS-23E",
+        "S24E": "AS-24E",
+        "S25E": "AS-25E",
+        "S32E": "AS-32E",
+        "S40E": "AS-40E",
+        "S40F": "AS-40F",
+        "S41F": "AS-41F",
+        "S42F": "AS-42F",
+        "S43F": "AS-43F",
+        "S44F": "AS-44F",
+        "S45F": "AS-45F",
+        "S46F": "AS-46F",
+        "S47F": "AS-47F",
+        "S48F": "AS-48F",
+        "S49F": "AS-49F",
+        "S50F": "AS-50F",
+        "S40G": "AS-40G",
+        "S41G": "AS-41G",
+        "S42G": "AS-42G",
+        "S43G": "AS-43G",
+        "S44G": "AS-44G",
+        "S45G": "AS-45G",
+        "S46G": "AS-46G",
+        "S47G": "AS-47G",
+        "S48G": "AS-48G",
+        "S49G": "AS-49G",
+        "S50G": "AS-50G",
+        "S63G": "AS-63G",
+        "H16C": "Compact ACB 400~1600A"
+      },
+      {
+        "3": "3극형",
+        "4": "4극형"
+      },
+      {
+        "J": "제어단자 수동접속",
+        "A": "제어단자 자동접속"
+      },
+      {
+        "H": "상하 수평형 (20D 불가)",
+        "V": "상하 수직형",
+        "M": "상 수평형, 하 수직형 (20D 불가)",
+        "N": "상 수직형, 하 수평형(20D 불가)",
+        "P": "상하 평면형 (20D, 40E, 40FG,50FG, 63G 불가)"
+      },
+      {
+        "E": "안전 셧터 없음",
+        "F": "안전 셧터 있음"
+      },
+      {
+        "N": "ARC Cover 없음",
+        "S": "ARC Cover 있음"
+      },
+      {}
+    ],
+    "optionMap": {}
+  },
+  "Compact ACB": {
+    "display": "Compact ACB",
+    "storageKey": "Compact ACB",
+    "slotLens": [
+      2,
+      2,
+      1,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1,
+      2,
+      2
+    ],
+    "slotLabels": [
+      "본체명/Category",
+      "Ampere Frame (CT spec)",
+      "외형구분 및 상배열구분",
+      "극수",
+      "정격전류",
+      "설치방식",
+      "모터전원 (V)",
+      "투입전원 (V)",
+      "트립전원 (V)",
+      "보조접점 및 차지방식",
+      "Trip Relay type",
+      "통신(MODBUS) & 보호기능",
+      "제어전원 & 주파수",
+      "UVT",
+      "부속장치"
+    ],
+    "maps": [
+      {
+        "AR": "Cat.A 차단기 (400A~1000A / 차단용량 :150kA/415Vac, Ics=100%*Icu,개폐내구수명(무보수):5,000회(Cat.A))",
+        "AH": "Cat.B 차단기 (정격전류 400A~1600A(차단용량:50kA/690Vac, Ics=100%*Icu) 정격단시간전류 (Icw) : 50kA/1초 (개폐내구수명(무보수):12,500회(Cat.B))",
+        "AN": "Cat.B 차단기 (정격전류 400A~1600A(차단용량:42kA/690Vac, Ics=100%*Icu,개폐내구수명(무보수):12,500회(Cat.B)",
+        "AW": "Cat.B 차단기 (정격전류 400A~1600A(차단용량:40kA/800Vac, Ics=100%*Icu) 정격단시간전류 (Icw) : 40kA/1초 (개폐내구수명(무보수):12,500회(Cat.B))",
+        "DH": "Switch Disconnector"
+      },
+      {
+        "13": "1250AF",
+        "16": "1600AF",
+        "08": "800AF"
+      },
+      {
+        "C": "표준형 (N)RST",
+        "V": "역상형 RST(N)"
+      },
+      {
+        "3": "3극형",
+        "4": "4극형"
+      },
+      {
+        "10": "1000A",
+        "13": "1250A",
+        "16": "1600A",
+        "00": "無",
+        "04": "400A",
+        "06": "630A",
+        "08": "800A"
+      },
+      {
+        "A": "인출형 하부조작형 크래들용본체 (자동접속)",
+        "J": "인출형 하부조작형 크래들용본체 (수동접속)",
+        "H": "고정형 상하 수평형",
+        "V": "고정형 상하 수직형",
+        "M": "고정형 상 수평/하 수직형",
+        "N": "고정형 상 수직/하 수평형",
+        "P": "고정형 상하 평면형",
+        "Z": "고정형 상하 평면형(Spreader)",
+        "R": "고정형 상하 수평형(Spreader)",
+        "T": "고정형 평면확장 수직형",
+        "X": "고정형 Cable Lug형"
+      },
+      {
+        "MA": "모터 無",
+        "M1": "AC/DC 100V~130V",
+        "M2": "AC/DC 200V~250V",
+        "M3": "DC 125V",
+        "M4": "DC 24V~30V",
+        "M5": "DC 48V~60V",
+        "M6": "AC 380V~415V",
+        "M7": "AC 440V~480V",
+        "M8": "AC 48V"
+      },
+      {
+        "D0": "C.C 無",
+        "D1": "AC/DC 100V~130V",
+        "D2": "AC/DC 200V~250V",
+        "D3": "DC 125V",
+        "D4": "DC 24V~30V",
+        "D5": "DC 48V~60V",
+        "D6": "AC 380V~480V",
+        "D7": "AC 48V"
+      },
+      {
+        "D0": "SHT 無",
+        "D1": "AC/DC 100V~130V",
+        "D2": "AC/DC 200V~250V",
+        "D3": "DC 125V",
+        "D4": "DC 24V~30V",
+        "D5": "DC 48V~60V",
+        "D6": "AC 380V~480V",
+        "D7": "AC 48V"
+      },
+      {
+        "FX": "표준형 \"OFF\" 차지 4C",
+        "FC": "표준형 \"ON\" 차지 4C",
+        "LC": "표준형 \"ON\" 차지 3C",
+        "TCS": "적용",
+        "PX": "미소전류용 “OFF”차지 4C",
+        "PC": "미소전류용 “ON\" 차지 4C"
+      },
+      {
+        "0": "Trip Relay N/A",
+        "N": "Normal",
+        "A": "Ammeter",
+        "P": "Power meter",
+        "S": "Supreme meter"
+      },
+      {
+        "G": "통신무 + 지락 (Residual earth fault protection)",
+        "Z": "통신무 + 외부 CT지락 (30A 이하 누전)",
+        "E": "통신무 + 외부 CT지락 (30A 초과 누전)",
+        "C": "통신유 + 지락 (Residual earth fault protection)",
+        "K": "통신유 + 외부 CT지락 (30A 이하 누전)",
+        "X": "통신유 + 외부 CT지락 (30A 초과 누전)",
+        "V": "선박형 N 타입일 경우 PTA + 통신유 /선박형 A 타입일 경우 PTA + LCD + 통신무"
+      },
+      {
+        "0": "60Hz Self-Power N/A",
+        "1": "60Hz AC/DC 85V~264V N/A",
+        "2": "DC 21V~54V N/A",
+        "3": "60Hz AC/DC 85V~264V Bluetooth",
+        "4": "- DC 21V~54V Bluetooth",
+        "5": "50Hz Self-Power N/A",
+        "6": "50Hz AC/DC 85V~264V N/A",
+        "7": "DC 21V~54V N/A",
+        "8": "50Hz AC/DC 85V~264V Bluetooth",
+        "9": "DC 21V~54V Bluetooth"
+      },
+      {
+        "U0": "UVT 無",
+        "U1": "AC/DC 100V~130V",
+        "U2": "AC/DC 200V~250V",
+        "U3": "DC 125V",
+        "U4": "DC 24V~30V",
+        "U5": "DC 48V~60V",
+        "U6": "AC 380V~480V",
+        "U7": "AC 48V"
+      },
+      {}
+    ],
+    "optionMap": {
+      "AL": "알람접점 AL1 + 기계적리셋버튼 MRB",
+      "A1": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 110~130V)",
+      "A2": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB",
+      "A3": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(DC 110~125V)",
+      "A4": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 200~250V)",
+      "A5": "알람접점 AL1 + 기계적리셋버튼 MRB + AUTO RESET",
+      "A6": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB + AUTO RESET",
+      "A7": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(DC 110~125V) + AUTO RESET",
+      "A8": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 200~250V) + AUTO RESET",
+      "A9": "알람접점 AL1 + 기계적리셋버튼 MRB + RES(AC 110~130V) + AUTO RESET",
+      "Y2": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB(2b contact)",
+      "Y6": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB + AUTO RESET(2b contact)",
+      "Z2": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB(1a1b contact)",
+      "Z6": "알람접점 AL1 + AL2 + 기계적리셋버튼 MRB + AUTO RESET(1a1b contact)",
+      "C": "C Counter",
+      "S": "CS2 차지완료통신접점 (Charge switch communication)",
+      "B": "B 상시 Open형",
+      "B1": "B1 상시 Open형 S type",
+      "B2": "B2 상시 Close형",
+      "M": "MI 기계적 Interlock (Mechanical interlock)",
+      "D": "DI (Door Interlock) (Catcher type), MOC( Mechanism operated cell switch)",
+      "K": "K1 Key Lock",
+      "K2": "K2 Key Interlock Set",
+      "K3": "K3 Key Lock Double",
+      "R": "RCS 투입준비접점 (Ready to Close switch)",
+      "T": "TM 온도감시장치 (Temperature Monitoring)",
+      "H1": "SHT2 (보조트립코일) AC/DC 100~130V",
+      "H2": "SHT2 (보조트립코일) AC/DC 200~250V",
+      "H3": "SHT2 (보조트립코일) DC 125V",
+      "H4": "SHT2 (보조트립코일) DC 24~30V",
+      "H5": "SHT2 (보조트립코일) DC 48~60V",
+      "H6": "SHT2 (보조트립코일) AC 380~480V",
+      "H7": "SHT2 (보조트립코일) AC 48V",
+      "(-V)": "External외부 VDM",
+      "EXP": "수출용포장",
+      "E01": "A4(AL1 + MRB + RES(AC200~250V)) + C(Counter) + B(ON/OFF 버튼 Lock)+ K(Key Lock) + R(투입준비접점) + M(Mechanicl Interlock)",
+      "E02": "AL(AL1 + MRB) + K(Key Lock(OFF Lock)) + R(투입준비접점) + D(Door Interlock orMOC) + H1(AC/DC 100V~130V, 이중 트립 코일)",
+      "E03": "C(Counter) + B(ON/OFF 버튼 Lock) + K2(Key Interlock Set) + R(투입준비접점)",
+      "E04": "A4(AL1 + MRB + RES(AC200~250V)) + B(ON/OFF 버튼 Lock) + K(Key Lock(OFF Lock)) + M(Mechanical Interlock)",
+      "E05": "A1(AL1 + MRB + RES110~130V) + B(ON/OFF 버튼 Lock) + K(Key Lock(OFF Lock)) +R(투입준비접점) + M(Mechanical Interlock)",
+      "E06": "A2(AL1 + AL2 + MRB) + C(Counter) + K(Key Lock(OFF Lock)) + R(투입준비접점)",
+      "MAR": "선박형"
+    }
+  },
+  "Compact ACB 선박형 (MAR)": {
+    "display": "Compact ACB 선박형 (MAR)",
+    "storageKey": "Compact ACB 선박형 (MAR)",
+    "slotLens": [
+      2,
+      2,
+      1,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1
+    ],
+    "slotLabels": [
+      "Main Body type",
+      "Ampere Frame (CT spec)",
+      "Frame sizes & phase array",
+      "Number of poles",
+      "Rated current",
+      "Installation & Connection",
+      "Motor rated voltage",
+      "Closing coil rated voltage",
+      "Shunt coil rated voltage",
+      "Aux.contact & charging types",
+      "Trip Relay type & Comm & Protection",
+      "Control Voltage & Frequency",
+      "UVT coil rated voltage",
+      "UVT coil rated voltage"
+    ],
+    "maps": [
+      {
+        "AR": "Cat.A 차단기 (400A~1000A / 차단용량 :150kA/415Vac, Ics=100%*Icu,개폐내구수명(무보수):5,000회(Cat.A))",
+        "AH": "Cat.B 차단기 (정격전류 400A~1600A(차단용량:50kA/690Vac, Ics=100%*Icu) 정격단시간전류 (Icw) : 50kA/1초 (개폐내구수명(무보수):12,500회(Cat.B))",
+        "AN": "Cat.B 차단기 (정격전류 400A~1600A(차단용량:42kA/690Vac, Ics=100%*Icu,개폐내구수명(무보수):12,500회(Cat.B)"
+      },
+      {
+        "13": "1250AF",
+        "16": "1600AF",
+        "08": "800AF"
+      },
+      {
+        "C": "Standard (N)RST",
+        "V": "Reverse RST(N)"
+      },
+      {
+        "3": "3P(C)",
+        "4": "4P(C,V)"
+      },
+      {
+        "10": "1000A",
+        "13": "1250A",
+        "16": "1600A",
+        "00": "None",
+        "04": "400A",
+        "06": "630A",
+        "08": "800A"
+      },
+      {
+        "A": "Automatic connection (Withdrawable)",
+        "J": "Manual connetion(Withdrawable)",
+        "H": "Horizontal type (Fixed)",
+        "V": "Vertical type(Fixed)",
+        "M": "Upper-Horizontal/Lower-Vertical type(Fixed)",
+        "N": "Upper-Vertical/Lower-Horizontal type(Fixed)",
+        "P": "Flat type(Fixed)",
+        "Z": "Flat spread type(Fixed)",
+        "R": "Spread type(Fixed)",
+        "T": "Flat vertical type(Fixed)",
+        "X": "Cable lug type(Fixed)"
+      },
+      {
+        "MA": "No Motor",
+        "M1": "AC/DC 100V~130V",
+        "M2": "AC/DC 200V~250V",
+        "M3": "DC 125V",
+        "M4": "DC 24V~30V",
+        "M5": "DC 48V~60V",
+        "M6": "AC 380V~415V",
+        "M7": "AC 440V~480V",
+        "M8": "AC 48V"
+      },
+      {
+        "D0": "Without Closing coil",
+        "D1": "AC/DC 100V~130V",
+        "D2": "AC/DC 200V~250V",
+        "D3": "DC 125V",
+        "D4": "DC 24V~30V",
+        "D5": "DC 48V~60V",
+        "D6": "AC 380V~480V",
+        "D7": "AC 48V"
+      },
+      {
+        "D0": "Without Shunt coil",
+        "D1": "AC/DC 100V~130V",
+        "D2": "AC/DC 200V~250V",
+        "D3": "DC 125V",
+        "D4": "DC 24V~30V",
+        "D5": "DC 48V~60V",
+        "D6": "AC 380V~480V",
+        "D7": "AC 48V"
+      },
+      {
+        "FX": "Standard O 4C",
+        "FC": "Standard ON-Charge 4C",
+        "LC": "Standard ON-Charge 3C TCS",
+        "PX": "Standard OFF-Charge 4C _ low-level contacts",
+        "PC": "Standard ON-Charge 4c _ low-level contacts"
+      },
+      {
+        "NV": "Pre-Trip Alarm + Without comm./* Comm. works under control power/* LS output contacts works under control power./(LED indicators works without control power)",
+        "AV": "Pre-Trip Alaem + LCD + With comm/* Comm. works under control power/* LS output contacts works under control power./(LED indicators works without control power)"
+      },
+      {
+        "1": "AC/DC 100V~250V, 60Hz",
+        "6": "AC/DC 100V~250V, 50Hz"
+      },
+      {
+        "U0": "Without UVT coil",
+        "U1": "AC/DC 100V~130V",
+        "U2": "AC/DC 200V~250V",
+        "U3": "DC 125V",
+        "U4": "DC 24V~30V",
+        "U5": "DC 48V~60V",
+        "U6": "AC 380V~480V",
+        "U7": "AC 48V"
+      },
+      {}
+    ],
+    "optionMap": {
+      "AL": "Alarm contact AL1 + Mechanical Reset Button (MRB)",
+      "A1": "Alarm contact AL1 + Mechanical Reset Button (MRB) + RES (AC 110–130 V)",
+      "A2": "Alarm contact AL1 + AL2 + Mechanical Reset Button (MRB)",
+      "A3": "Alarm contact AL1 + Mechanical Reset Button (MRB) + RES (DC 110–125 V)",
+      "A4": "Alarm contact AL1 + Mechanical Reset Button (MRB) + RES (AC 200–250 V)",
+      "A5": "Alarm contact AL1 + Mechanical Reset Button (MRB) + Auto Reset",
+      "A6": "Alarm contact AL1 + AL2 + Mechanical Reset Button (MRB) + Auto Reset",
+      "A7": "Alarm contact AL1 + Mechanical Reset Button (MRB) + RES (DC 110–125 V) + Auto Reset",
+      "A8": "Alarm contact AL1 + Mechanical Reset Button (MRB) + RES (AC 200–250 V) + Auto Reset",
+      "A9": "Alarm contact AL1 + Mechanical Reset Button (MRB) + RES (AC 110–130 V) + Auto Reset",
+      "Y2": "Alarm contact AL1 + AL2 + Mechanical Reset Button (MRB) (2b contact)",
+      "Y6": "Alarm contact AL1 + AL2 + Mechanical Reset Button (MRB) + Auto Reset (2b contact)",
+      "Z2": "Alarm contact AL1 + AL2 + Mechanical Reset Button (MRB) (1a1b contact)",
+      "Z6": "Alarm contact AL1 + AL2 + Mechanical Reset Button (MRB) + Auto Reset (1a1b contact)",
+      "C": "Counter",
+      "S": "CS2 charge completion communication contact (Charge switch communication)",
+      "B": "On/Off Button lock (Normally Open type)",
+      "B1": "On/Off Button lock (Normally Open type, S type)",
+      "B2": "On/Off Button lock (Normally Closed type)",
+      "M": "MI Mechanical Interlock",
+      "D": "DI (Door Interlock, catcher type), MOC (Mechanism Operated Cell switch)",
+      "K": "K1 Key Lock",
+      "K2": "Key Interlock Set",
+      "K3": "Double Key Lock",
+      "R": "RCS Ready-to-Close switch",
+      "T": "TM Temperature Monitoring device",
+      "H1": "SHT2 (Shunt Trip Coil) AC/DC 100–130 V",
+      "H2": "SHT2 (Shunt Trip Coil) AC/DC 200–250 V",
+      "H3": "SHT2 (Shunt Trip Coil) DC 125 V",
+      "H4": "SHT2 (Shunt Trip Coil) DC 24–30 V",
+      "H5": "SHT2 (Shunt Trip Coil) DC 48–60 V",
+      "H6": "SHT2 (Shunt Trip Coil) AC 380–480 V",
+      "H7": "SHT2 (Shunt Trip Coil) AC 48 V",
+      "(-V)": "External VDM",
+      "EXP": "Export packing",
+      "E01": "A4 (AL1 + MRB + RES (AC 200–250 V)) + C (Counter) + B (ON/OFF button lock) + K (Key Lock) + R (Ready-to-Close switch) + M (Mechanical Interlock)",
+      "E02": "AL (AL1 + MRB) + K (Key Lock, OFF lock) + R (Ready-to-Close switch) + D (Door Interlock or MOC) + H1 (AC/DC 100–130 V, dual shunt trip coil)",
+      "E03": "C (Counter) + B (ON/OFF button lock) + K2 (Key Interlock Set) + R (Ready-to-Close switch)",
+      "E04": "A4 (AL1 + MRB + RES (AC 200–250 V)) + B (ON/OFF button lock) + K (Key Lock, OFF lock) + M (Mechanical Interlock)",
+      "E05": "A1 (AL1 + MRB + RES (AC 110–130 V)) + B (ON/OFF button lock) + K (Key Lock, OFF lock) + R (Ready-to-Close switch) + M (Mechanical Interlock)",
+      "E06": "A2 (AL1 + AL2 + MRB) + C (Counter) + K (Key Lock, OFF lock) + R (Ready-to-Close switch)",
+      "MAR": "Marine type"
+    }
+  },
+  "UL VCB": {
+    "display": "UL VCB (UVL)",
+    "storageKey": "UL VCB",
+    "slotLens": [
+      3,
+      2,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      3,
+      2,
+      1,
+      2
+    ],
+    "slotLabels": [
+      "Model Name",
+      "Rated Voltage [kV]",
+      "Insertion and withdrawal",
+      "Interruption current amount [kA]",
+      "Phase pole distance",
+      "Rated Current [A]",
+      "Rated voltage for Motor",
+      "Rated voltage for Closing Coil",
+      "Rated voltage for Shunt Trip Coil",
+      "Aux Contacts & Connector Type",
+      "UVT",
+      "Accessories",
+      "슬롯12"
+    ],
+    "maps": [
+      {
+        "UVL": "Susol UL VCB"
+      },
+      {
+        "15": "15",
+        "05": "4.76"
+      },
+      {
+        "P": "Fixed",
+        "H": "Draw-out (for Arc type MCSG)"
+      },
+      {
+        "25": "25",
+        "32": "31.5"
+      },
+      {
+        "A": "5.9\"(150mm)",
+        "R": "5.9\"(150mm)",
+        "S": "8.27\"(210mm)",
+        "B": "8.27\"(210mm)"
+      },
+      {
+        "12": "1200",
+        "20": "2000"
+      },
+      {
+        "M0": "Without motor",
+        "M2": "DC 200~250V",
+        "M3": "DC 125V",
+        "M4": "DC 24~30V",
+        "M5": "DC 48~60V",
+        "M6": "AC 48V",
+        "M7": "AC 100~130V",
+        "M8": "AC 200~250V"
+      },
+      {
+        "C0": "without CC",
+        "C2": "DC 200~250V",
+        "C3": "DC 125V",
+        "C4": "DC 24~30V",
+        "C5": "DC 48~60V",
+        "C6": "AC 48V",
+        "C7": "AC 100~130V",
+        "C8": "AC 200~250V"
+      },
+      {
+        "T0": "without SHT",
+        "T2": "DC 200~250V",
+        "T3": "DC 125V",
+        "T4": "DC 24~30V",
+        "T5": "DC 48~60V",
+        "T6": "AC 48V",
+        "T7": "AC 100~130V",
+        "T8": "AC 200~250V"
+      },
+      {
+        "SA4": "(10a10b) Economic type, A-type",
+        "SQ4": "(10a10b) Standard type, Q-type"
+      },
+      {
+        "U0": "without UVT",
+        "U2": "DC 200~250V",
+        "U3": "DC 125V",
+        "U4": "DC 24~30V",
+        "U5": "DC 48~60V",
+        "U6": "AC 48V",
+        "U7": "AC 100~130V",
+        "U8": "AC 200~250V"
+      },
+      {
+        "A": "Accessories"
+      },
+      {}
+    ],
+    "optionMap": {
+      "1": "Secondary Trip coil",
+      "2": "Secondary Trip Coil with Trip Coil Monitoring Contact",
+      "3": "Position S/W (Test: 1a1b, Service: 2b)",
+      "4": "Position S/W (Test: 2a, Service: 2a)",
+      "5": "Position S/W (Test: 1a1b, Service: 1a1b)",
+      "6": "Latch Checking Switch",
+      "7": "Key lock (Normal Type)",
+      "8": "Button Padlock (Normal Type)",
+      "9": "Button Cover",
+      "A": "Lead Wire A/Q type connector",
+      "B": "",
+      "C": "Plug Interlock",
+      "D": "Padlock/Door Racking interlock (H type Door Interlock)",
+      "E": "MOC (Mechanical Operating Cell S/W)",
+      "F": "Locking Magnet",
+      "G": "Key lock (Same key)",
+      "H": "",
+      "I": "Mecha Shaft Interlock Lever",
+      "J": "Door Interlock",
+      "K": "",
+      "L": "",
+      "M": "KIRKKEY LOCK(CAMLOCK Type)",
+      "N": "KIRKKEY LOCK(CN22 Type)",
+      "O": "",
+      "P": "KIRKKEY LOCK(DOUBLE CAMLOCK Type)",
+      "S": "Auxiliary wheels",
+      "V": "CT operated coil 1A",
+      "W": "CT operated coil 5A",
+      "X": "Button Padlock In open (UVM type only)"
+    }
+  },
+  "UL VCB (UVM)": {
+    "display": "UL VCB (UVM)",
+    "storageKey": "UL VCB (UVM)",
+    "slotLens": [
+      3,
+      2,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      3,
+      2,
+      1,
+      2
+    ],
+    "slotLabels": [
+      "Model Name",
+      "Rated Voltage [kV]",
+      "Insertion and withdrawal",
+      "Interruption current amount [kA]",
+      "Phase pole distance",
+      "Rated Current [A]",
+      "Rated voltage for Motor",
+      "Rated voltage for Closing Coil",
+      "Rated voltage for Shunt Trip Coil",
+      "Aux Contacts & Connector Type",
+      "UVT",
+      "Accessories",
+      "슬롯12"
+    ],
+    "maps": [
+      {
+        "UVM": "Susol UL VCB"
+      },
+      {
+        "15": "15",
+        "27": "27",
+        "05": "4.76"
+      },
+      {
+        "P": "Fixed",
+        "H": "Draw-out (for MCSG)"
+      },
+      {
+        "25": "25",
+        "32": "31.5"
+      },
+      {
+        "A": "7\"(178mm)",
+        "C": "10\"(254mm)"
+      },
+      {
+        "12": "1200",
+        "20": "2000"
+      },
+      {
+        "M0": "Without motor",
+        "M2": "DC 200~250V",
+        "M3": "DC 125V",
+        "M4": "DC 24~30V",
+        "M5": "DC 48~60V",
+        "M6": "AC 48V",
+        "M7": "AC 100~130V",
+        "M8": "AC 200~250V"
+      },
+      {
+        "C0": "without CC",
+        "C2": "DC 200~250V",
+        "C3": "DC 125V",
+        "C4": "DC 24~30V",
+        "C5": "DC 48~60V",
+        "C6": "AC 48V",
+        "C7": "AC 100~130V",
+        "C8": "AC 200~250V"
+      },
+      {
+        "T0": "without SHT",
+        "T2": "DC 200~250V",
+        "T3": "DC 125V",
+        "T4": "DC 24~30V",
+        "T5": "DC 48~60V",
+        "T6": "AC 48V",
+        "T7": "AC 100~130V",
+        "T8": "AC 200~250V"
+      },
+      {
+        "SA2": "(4a4b Economic type, A-type)",
+        "SA4": "(10a10b) Economic type, A-type",
+        "SQ2": "(4a4b) Standard, Q-type",
+        "SQ4": "(10a10b) Standard type, Q-type"
+      },
+      {
+        "U0": "without UVT",
+        "U2": "DC 200~250V",
+        "U3": "DC 125V",
+        "U4": "DC 24~30V",
+        "U5": "DC 48~60V",
+        "U6": "AC 48V",
+        "U7": "AC 100~130V",
+        "U8": "AC 200~250V"
+      },
+      {
+        "A": "Accessories"
+      },
+      {}
+    ],
+    "optionMap": {
+      "1": "Secondary Trip coil",
+      "2": "Secondary Trip Coil with Trip Coil Monitoring Contact",
+      "3": "Position S/W (Test: 1a1b, Service: 2b)",
+      "4": "Position S/W (Test: 2a, Service: 2a)",
+      "5": "Position S/W (Test: 1a1b, Service: 1a1b)",
+      "6": "Latch Checking Switch",
+      "7": "Key lock (Normal Type)",
+      "8": "Button Padlock (Normal Type)",
+      "9": "Button Cover",
+      "A": "Lead Wire A/Q type connector",
+      "B": "User Plug",
+      "C": "Plug Interlock",
+      "D": "Padlock/Door Racking interlock (H type Door Interlock)",
+      "E": "MOC (Mechanical Operating Cell S/W)",
+      "F": "Locking Magnet",
+      "G": "Key lock (Same key)",
+      "H": "",
+      "I": "Mecha Shaft Interlock Lever",
+      "J": "Door Interlock",
+      "K": "",
+      "L": "",
+      "M": "KIRKKEY LOCK(CAMLOCK Type)",
+      "N": "KIRKKEY LOCK(CN22 Type)",
+      "O": "",
+      "P": "KIRKKEY LOCK(DOUBLE CAMLOCK Type)",
+      "S": "Auxiliary wheels",
+      "V": "CT operated coil 1A",
+      "W": "CT operated coil 5A",
+      "X": "Button Padlock In open (UVM type only)"
+    }
+  },
+  "UL VCB UVH": {
+    "display": "UL VCB (UVH)",
+    "storageKey": "UL VCB UVH",
+    "slotLens": [
+      3,
+      2,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      3,
+      2,
+      1,
+      2
+    ],
+    "slotLabels": [
+      "Model Name",
+      "Rated Voltage [kV]",
+      "Insertion and withdrawal",
+      "Interruption current amount [kA]",
+      "Phase pole distance",
+      "Rated Current [A]",
+      "Rated voltage for Motor",
+      "Rated voltage for Closing Coil",
+      "Rated voltage for Shunt Trip Coil",
+      "Aux Contacts & Connector Type",
+      "UVT",
+      "Accessories",
+      "슬롯12"
+    ],
+    "maps": [
+      {
+        "UVH": "Susol UL VCB"
+      },
+      {
+        "15": "15",
+        "27": "27",
+        "38": "38",
+        "05": "4.76"
+      },
+      {
+        "P": "Fixed",
+        "H": "Draw-out (for Arc type MCSG)"
+      },
+      {
+        "25": "25",
+        "32": "31.5",
+        "40": "40",
+        "50": "50"
+      },
+      {
+        "A": "7\"(178mm)",
+        "C": "10\"(254mm)",
+        "L": "12.59\"(320mm)",
+        "E": "11.8\"(300mm)"
+      },
+      {
+        "12": "1200",
+        "20": "2000",
+        "25": "2500",
+        "28": "2750",
+        "30": "3000",
+        "40": "4000"
+      },
+      {
+        "M0": "Without motor",
+        "M2": "DC 200~250V",
+        "M3": "DC 125V",
+        "M4": "DC 24~30V",
+        "M5": "DC 48~60V",
+        "M6": "AC 48V",
+        "M7": "AC 100~130V",
+        "M8": "AC 200~250V"
+      },
+      {
+        "C0": "without CC",
+        "C2": "DC 200~250V",
+        "C3": "DC 125V",
+        "C4": "DC 24~30V",
+        "C5": "DC 48~60V",
+        "C6": "AC 48V",
+        "C7": "AC 100~130V",
+        "C8": "AC 200~250V"
+      },
+      {
+        "T0": "without SHT",
+        "T2": "DC 200~250V",
+        "T3": "DC 125V",
+        "T4": "DC 24~30V",
+        "T5": "DC 48~60V",
+        "T6": "AC 48V",
+        "T7": "AC 100~130V",
+        "T8": "AC 200~250V"
+      },
+      {
+        "SA2": "4a4b Economic type, A-type, UVH-05/15P only",
+        "SA4": "10a10b Economic type, UVH-05/15P only",
+        "SQ2": "4a4b Standard type, Q-type",
+        "SQ4": "10a10b Standard type, Q-type"
+      },
+      {
+        "U0": "without UVT",
+        "U2": "DC 200~250V",
+        "U3": "DC 125V",
+        "U4": "DC 24~30V",
+        "U5": "DC 48~60V",
+        "U6": "AC 48V",
+        "U7": "AC 100~130V",
+        "U8": "AC 200~250V"
+      },
+      {
+        "A": "Accessories"
+      },
+      {}
+    ],
+    "optionMap": {
+      "1": "Secondary Trip coil",
+      "2": "Secondary Trip Coil with Trip Coil Monitoring Contact",
+      "3": "Position S/W (Test: 1a1b, Service: 2b)",
+      "4": "Position S/W (Test: 2a, Service: 2a)",
+      "5": "Position S/W (Test: 1a1b, Service: 1a1b)",
+      "6": "Latch Checking Switch",
+      "7": "Key lock (Normal Type, Individual Key)",
+      "8": "Button Padlock (Normal Type)",
+      "9": "Button Cover",
+      "A": "Lead Wire A/Q type connector",
+      "B": "User Plug",
+      "C": "Plug Interlock",
+      "D": "Padlock/Door Racking interlock (H type Door Interlock)",
+      "E": "MOC (Mechanical Operating Cell S/W)",
+      "F": "Locking Magnet",
+      "G": "Key lock (Same key)",
+      "H": "",
+      "I": "Mecha Shaft Interlock Lever",
+      "J": "Door Interlock",
+      "K": "",
+      "L": "",
+      "M": "KIRKKEY LOCK(CAMLOCK Type)",
+      "N": "KIRKKEY LOCK(CN22 Type)",
+      "O": "",
+      "P": "KIRKKEY LOCK(DOUBLE CAMLOCK Type)",
+      "S": "Auxiliary wheels",
+      "V": "CT operated coil 1A",
+      "W": "CT operated coil 5A",
+      "X": "Button Padlock In open (UVM type only)"
+    }
+  },
+  "Susol VCB (IEC,VL)": {
+    "display": "Susol VCB (IEC,VL)",
+    "storageKey": "Susol VCB (IEC,VL)",
+    "slotLens": [
+      2,
+      2,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      3,
+      2,
+      1,
+      2
+    ],
+    "slotLabels": [
+      "Model Name",
+      "Rated Voltage [kV]",
+      "Insertion and withdrawal",
+      "Interruption current amount [kA]",
+      "Phase pole distance",
+      "Rated Current [A]",
+      "Rated voltage for Motor",
+      "Rated voltage for Closing Coil",
+      "Rated voltage for Shunt Trip Coil",
+      "Aux Contacts & Connector Type",
+      "UVT",
+      "Accessories",
+      "슬롯12"
+    ],
+    "maps": [
+      {
+        "VL": "Susol IEC VCB VL type"
+      },
+      {
+        "12": "12kV",
+        "17": "17.5kV",
+        "06": "7.2kV"
+      },
+      {
+        "P": "Fixed",
+        "E": "Draw-out E type for MESG",
+        "F": "Draw-out F type for MESG",
+        "Fs": "Draw-out F type screw for MESG",
+        "G": "Draw-out G type for MESG",
+        "Gs": "Draw-out G type screw for MESG",
+        "K": "Draw-out K type Pro-MEC compatible with MCSG",
+        "H": "Draw-out H type for MCSG"
+      },
+      {
+        "20": "20kA",
+        "25": "25kA",
+        "32": "31.5kA"
+      },
+      {
+        "A": "150mm",
+        "B": "210mm",
+        "D": "275mm",
+        "F": "210mm (Compatible with former VCB, only for 20/25kA, 630 and 1250A available)",
+        "K": "Pro-MEC G/T compatible"
+      },
+      {
+        "13": "1250A",
+        "20": "2000A",
+        "25": "2500A",
+        "06": "630A"
+      },
+      {
+        "M1": "DC110V",
+        "M2": "DC220-250V",
+        "M3": "DC125V",
+        "M4": "DC24-30V",
+        "M5": "DC48-60V",
+        "M6": "AC48V",
+        "M7": "AC100-130V",
+        "M8": "AC200-250V"
+      },
+      {
+        "C1": "DC110V",
+        "C2": "DC220-250V",
+        "C3": "DC125V",
+        "C4": "DC24-30V",
+        "C5": "DC48-60V",
+        "C6": "AC48V",
+        "C7": "AC100-130V",
+        "C8": "AC200-250V"
+      },
+      {
+        "T1": "DC110V",
+        "T2": "DC220-250V",
+        "T3": "DC125V",
+        "T4": "DC24-30V",
+        "T5": "DC48-60V",
+        "T6": "AC48V",
+        "T7": "AC100-130V",
+        "T8": "AC200-250V",
+        "T9": "Current trip coil"
+      },
+      {
+        "SA2": "A-type 4a4b standard",
+        "SA4": "A-type 10a10b standard",
+        "SQ2": "Q-type 4a4b",
+        "SQ4": "Q-type 10a10b"
+      },
+      {
+        "U0": "None",
+        "U1": "DC110V",
+        "U2": "DC220-250V",
+        "U3": "DC125V",
+        "U4": "DC24-30V",
+        "U5": "DC48-60V",
+        "U6": "AC48V",
+        "U7": "AC100-130V",
+        "U8": "AC200-250V"
+      },
+      {
+        "A": "Accessories"
+      },
+      {}
+    ],
+    "optionMap": {
+      "1": "Secondary trip coil",
+      "2": "Secondary trip coil with TCM contact",
+      "3": "Position switch test1a1b service2b",
+      "4": "Position switch test2a service2a",
+      "5": "Position switch test1a1b service1a1b",
+      "7": "Key lock individual",
+      "8": "Button padlock",
+      "9": "Button cover",
+      "C": "Plug interlock",
+      "D": "Padlock door interlock",
+      "E": "MOC mechanical operating cell switch",
+      "F": "Locking magnet",
+      "G": "Key lock same key",
+      "I": "Mechanical shaft interlock lever",
+      "J": "Door interlock",
+      "V": "CT operated coil 1A",
+      "W": "CT operated coil 5A"
+    }
+  },
+  "Susol VCB (IEC,VH)": {
+    "display": "Susol VCB (IEC,VH)",
+    "storageKey": "Susol VCB (IEC,VH)",
+    "slotLens": [
+      3,
+      2,
+      1,
+      2,
+      1,
+      2,
+      2,
+      2,
+      2,
+      3,
+      2,
+      1,
+      2
+    ],
+    "slotLabels": [
+      "Model Name",
+      "Rated Voltage [kV]",
+      "Insertion and withdrawal",
+      "Interruption current amount [kA]",
+      "Phase pole distance",
+      "Rated Current [A]",
+      "Rated voltage for Motor",
+      "Rated voltage for Closing Coil",
+      "Rated voltage for Shunt Trip Coil",
+      "Aux Contacts & Connector Type",
+      "UVT",
+      "Accessories",
+      "슬롯12"
+    ],
+    "maps": [
+      {
+        "UVL": "Susol UL VCB"
+      },
+      {
+        "15": "15",
+        "05": "4.76"
+      },
+      {
+        "P": "Fixed",
+        "H": "Draw-out (for Arc type MCSG)"
+      },
+      {
+        "25": "25",
+        "32": "31.5"
+      },
+      {
+        "A": "5.9\"(150mm)",
+        "R": "5.9\"(150mm)",
+        "S": "8.27\"(210mm)",
+        "B": "8.27\"(210mm)"
+      },
+      {
+        "12": "1200",
+        "20": "2000"
+      },
+      {
+        "M0": "Without motor",
+        "M2": "DC 200~250V",
+        "M3": "DC 125V",
+        "M4": "DC 24~30V",
+        "M5": "DC 48~60V",
+        "M6": "AC 48V",
+        "M7": "AC 100~130V",
+        "M8": "AC 200~250V"
+      },
+      {
+        "C0": "without CC",
+        "C2": "DC 200~250V",
+        "C3": "DC 125V",
+        "C4": "DC 24~30V",
+        "C5": "DC 48~60V",
+        "C6": "AC 48V",
+        "C7": "AC 100~130V",
+        "C8": "AC 200~250V"
+      },
+      {
+        "T0": "without SHT",
+        "T2": "DC 200~250V",
+        "T3": "DC 125V",
+        "T4": "DC 24~30V",
+        "T5": "DC 48~60V",
+        "T6": "AC 48V",
+        "T7": "AC 100~130V",
+        "T8": "AC 200~250V"
+      },
+      {
+        "SA4": "(10a10b) Economic type, A-type",
+        "SQ4": "(10a10b) Standard type, Q-type"
+      },
+      {
+        "U0": "without UVT",
+        "U2": "DC 200~250V",
+        "U3": "DC 125V",
+        "U4": "DC 24~30V",
+        "U5": "DC 48~60V",
+        "U6": "AC 48V",
+        "U7": "AC 100~130V",
+        "U8": "AC 200~250V"
+      },
+      {
+        "A": "Accessories"
+      },
+      {}
+    ],
+    "optionMap": {
+      "1": "Secondary Trip coil",
+      "2": "Secondary Trip Coil with Trip Coil Monitoring Contact",
+      "3": "Position S/W (Test: 1a1b, Service: 2b)",
+      "4": "Position S/W (Test: 2a, Service: 2a)",
+      "5": "Position S/W (Test: 1a1b, Service: 1a1b)",
+      "6": "Latch Checking Switch",
+      "7": "Key lock (Normal Type)",
+      "8": "Button Padlock (Normal Type)",
+      "9": "Button Cover",
+      "A": "Lead Wire A/Q type connector",
+      "B": "",
+      "C": "Plug Interlock",
+      "D": "Padlock/Door Racking interlock (H type Door Interlock)",
+      "E": "MOC (Mechanical Operating Cell S/W)",
+      "F": "Locking Magnet",
+      "G": "Key lock (Same key)",
+      "H": "",
+      "I": "Mecha Shaft Interlock Lever",
+      "J": "Door Interlock",
+      "K": "",
+      "L": "",
+      "M": "KIRKKEY LOCK(CAMLOCK Type)",
+      "N": "KIRKKEY LOCK(CN22 Type)",
+      "O": "",
+      "P": "KIRKKEY LOCK(DOUBLE CAMLOCK Type)",
+      "S": "Auxiliary wheels",
+      "V": "CT operated coil 1A",
+      "W": "CT operated coil 5A",
+      "X": "Button Padlock In open (UVM type only)"
+    }
+  }
+}</script>
+
+<h1>형명 판독기 (v7.7)</h1>
+<div id="err" style="display: none;"></div>
+
+<div class="flex">
+  <!-- Left -->
+  <div class="card">
+    <div class="stack">
+      <label for="modelInput"><strong>형명 입력</strong></label>
+      <input id="modelInput" placeholder="예: ADV32E4-16A M1D1D1AX SD1 U4A1BK">
+      <div class="small">앞 접두사(슬롯0) 기준 자동 인식</div>
+
+      <div class="row">
+        <input type="file" accept="image/*" id="imgInput">
+        <button id="ocrBtn">이미지에서 텍스트 읽기</button>
+      </div>
+
+      <div id="roiBox" class="stack">
+        <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap;">
+          <label class="row" style="align-items:center;gap:6px;margin:0;">
+            <input type="checkbox" id="roiToggle">
+            <span>ROI 수동 선택 모드</span>
+          </label>
+          <button id="roiResetBtn" type="button">ROI 리셋</button>
+          <span class="small" id="roiInfo"></span>
+        </div>
+        <canvas id="roiCanvas" width="1" height="1"></canvas>
+        <div id="roiOverlayHint">이미지를 업로드한 뒤, 형명 줄을 마우스로 드래그하여 선택하세요.</div>
+      </div>
+
+      <div class="stack" style="margin-top:6px">
+        <label class="row" style="align-items:center;gap:6px;">
+          <input type="checkbox" id="showRawOcr" checked="">
+          <span>OCR 원문 표시 (디버그)</span>
+        </label>
+        <textarea id="ocrRawText" rows="4" readonly="" style="display:block;min-height:90px" placeholder="OCR 원문이 여기에 표시됩니다"></textarea>
+      </div>
+
+      <div class="row">
+        <button id="decodeBtn">판독</button>
+        <button id="toggleSettingsBtn">⚙️ 설정</button>
+        <button id="saveToDiskBtn" title="파일에 저장 (지원 브라우저는 현재 파일 덮어쓰기)">파일에 저장</button>
+      </div>
+      <div class="result" id="resultArea"><div class="table-container"><table><thead><tr><th>항목</th><th>코드</th><th>설명</th></tr></thead><tbody><tr><td>Series</td><td></td><td>Susol VCB (IEC,VL)</td></tr><tr><td>Model Name</td><td>VL</td><td>Susol IEC VCB VL type</td></tr><tr><td>Rated Voltage [kV]</td><td>06</td><td>7.2kV</td></tr><tr><td>Insertion and withdrawal</td><td>P</td><td>Fixed</td></tr><tr><td>Interruption current amount [kA]</td><td>08</td><td>8kA</td></tr><tr><td>Phase pole distance</td><td>A</td><td>Standard</td></tr><tr><td>Rated Current [A]</td><td>04</td><td>400A</td></tr><tr><td>Rated voltage for Motor</td><td>M1</td><td>DC110V</td></tr><tr><td>Rated voltage for Closing Coil</td><td>C1</td><td>DC110V</td></tr><tr><td>Rated voltage for Shunt Trip Coil</td><td>T1</td><td>DC110V</td></tr><tr><td>Aux Contacts &amp; Connector Type</td><td>SA1</td><td>정의 없음</td></tr><tr><td>UVT</td><td>U1</td><td>정의 없음</td></tr><tr><td>Accessories</td><td>A</td><td>Accessories</td></tr><tr><td>부속장치</td><td>1</td><td>Secondary Trip coil</td></tr><tr><td>부속장치</td><td>4</td><td>Position S/W (Test: 2a, Service: 2a)</td></tr><tr><td>부속장치</td><td>7</td><td>Key lock (Normal Type)</td></tr></tbody></table></div></div>
+    </div>
+  </div>
+
+  <!-- Right / Settings -->
+  <div id="settingsPanel" class="card" style="display: block;">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <strong>설정 <span id="currentFamilyName">(Susol VCB (IEC,VL))</span></strong>
+      <div class="row" style="gap:6px">
+        <button id="saveFamilyBtn" title="이 화면의 변경 사항을 familyData에 바로 반영">저장</button>
+        <button id="restoreFamilyBtn" title="선택 제품군을 초기값으로 복원">기본 복원</button>
+      </div>
+    </div>
+
+    <div style="margin-top:10px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <strong>제품군 선택 / 관리</strong>
+        <div class="addline">
+          <input id="newFamilyKey" placeholder="ID (영문/숫자)" style="max-width:180px">
+          <input id="newFamilyName" placeholder="표시 이름" style="max-width:200px">
+          <button id="addFamilyBtn">제품군 추가</button>
+        </div>
+      </div>
+      <div id="familyContainer" class="family-list"><div class="family-item"><button data-key="Susol">Susol ACB</button><button class="del-btn" data-del-key="Susol" style="margin-left: 6px;">삭제</button></div><div class="family-item"><button data-key="Metasol">Metasol ACB</button><button class="del-btn" data-del-key="Metasol" style="margin-left: 6px;">삭제</button></div><div class="family-item"><button data-key="ACB Cradle">ACB Cradle</button><button class="del-btn" data-del-key="ACB Cradle" style="margin-left: 6px;">삭제</button></div><div class="family-item"><button data-key="Compact ACB">Compact ACB</button><button class="del-btn" data-del-key="Compact ACB" style="margin-left: 6px;">삭제</button></div><div class="family-item"><button data-key="Compact ACB 선박형 (MAR)">Compact ACB 선박형 (MAR)</button><button class="del-btn" data-del-key="Compact ACB 선박형 (MAR)" style="margin-left: 6px;">삭제</button></div><div class="family-item"><button data-key="UL VCB">UL VCB (UVL)</button><button class="del-btn" data-del-key="UL VCB" style="margin-left: 6px;">삭제</button></div><div class="family-item"><button data-key="UL VCB (UVM)">UL VCB (UVM)</button><button class="del-btn" data-del-key="UL VCB (UVM)" style="margin-left: 6px;">삭제</button></div><div class="family-item"><button data-key="UL VCB UVH">UL VCB (UVH)</button><button class="del-btn" data-del-key="UL VCB UVH" style="margin-left: 6px;">삭제</button></div><div class="family-item"><button data-key="Susol VCB (IEC,VL)">Susol VCB (IEC,VL)</button><button class="del-btn" data-del-key="Susol VCB (IEC,VL)" style="margin-left: 6px;">삭제</button></div><div class="family-item"><button data-key="Susol VCB (IEC,VH)">Susol VCB (IEC,VH)</button><button class="del-btn" data-del-key="Susol VCB (IEC,VH)" style="margin-left: 6px;">삭제</button></div></div>
+    </div>
+
+    <div style="margin-top:12px;">
+      <label>표시 이름: <input id="displayName"></label>
+    </div>
+
+    <div style="margin-top:12px;">
+      <strong>슬롯 설정</strong>
+      <div class="row" style="margin:6px 0;">
+        <button id="addSlotBtn">➕ 슬롯</button>
+        <button id="removeSlotBtn">➖ 슬롯</button>
+      </div>
+      <div id="slotConfig"><div class="slot-row"><div class="slot-box"><label>슬롯 0 길이:<br><input class="slot-len" data-idx="0" type="number" min="1" value="2"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="0" value="Model Name"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 1 길이:<br><input class="slot-len" data-idx="1" type="number" min="1" value="2"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="1" value="Rated Voltage [kV]"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 2 길이:<br><input class="slot-len" data-idx="2" type="number" min="1" value="1"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="2" value="Insertion and withdrawal"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 3 길이:<br><input class="slot-len" data-idx="3" type="number" min="1" value="2"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="3" value="Interruption current amount [kA]"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 4 길이:<br><input class="slot-len" data-idx="4" type="number" min="1" value="1"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="4" value="Phase pole distance"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 5 길이:<br><input class="slot-len" data-idx="5" type="number" min="1" value="2"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="5" value="Rated Current [A]"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 6 길이:<br><input class="slot-len" data-idx="6" type="number" min="1" value="2"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="6" value="Rated voltage for Motor"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 7 길이:<br><input class="slot-len" data-idx="7" type="number" min="1" value="2"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="7" value="Rated voltage for Closing Coil"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 8 길이:<br><input class="slot-len" data-idx="8" type="number" min="1" value="2"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="8" value="Rated voltage for Shunt Trip Coil"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 9 길이:<br><input class="slot-len" data-idx="9" type="number" min="1" value="3"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="9" value="Aux Contacts &amp; Connector Type"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 10 길이:<br><input class="slot-len" data-idx="10" type="number" min="1" value="2"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="10" value="UVT"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 11 길이:<br><input class="slot-len" data-idx="11" type="number" min="1" value="1"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="11" value="Accessories"></label></div></div><div class="slot-row"><div class="slot-box"><label>슬롯 12 길이:<br><input class="slot-len" data-idx="12" type="number" min="1" value="2"></label></div><div class="slot-box"><label>라벨:<br><input class="slot-label" data-idx="12" value="슬롯12"></label></div></div></div>
+    </div>
+
+    <div style="margin-top:12px;">
+      <strong>슬롯 코드 → 설명 매핑</strong>
+      <div id="mappingEditors"><div><strong>슬롯 0 (Model Name)</strong></div><textarea rows="4" id="map_0" style="width: 100%;"></textarea><div><strong>슬롯 1 (Rated Voltage [kV])</strong></div><textarea rows="4" id="map_1" style="width: 100%;"></textarea><div><strong>슬롯 2 (Insertion and withdrawal)</strong></div><textarea rows="4" id="map_2" style="width: 100%;"></textarea><div><strong>슬롯 3 (Interruption current amount [kA])</strong></div><textarea rows="4" id="map_3" style="width: 100%;"></textarea><div><strong>슬롯 4 (Phase pole distance)</strong></div><textarea rows="4" id="map_4" style="width: 100%;"></textarea><div><strong>슬롯 5 (Rated Current [A])</strong></div><textarea rows="4" id="map_5" style="width: 100%;"></textarea><div><strong>슬롯 6 (Rated voltage for Motor)</strong></div><textarea rows="4" id="map_6" style="width: 100%;"></textarea><div><strong>슬롯 7 (Rated voltage for Closing Coil)</strong></div><textarea rows="4" id="map_7" style="width: 100%;"></textarea><div><strong>슬롯 8 (Rated voltage for Shunt Trip Coil)</strong></div><textarea rows="4" id="map_8" style="width: 100%;"></textarea><div><strong>슬롯 9 (Aux Contacts &amp; Connector Type)</strong></div><textarea rows="4" id="map_9" style="width: 100%;"></textarea><div><strong>슬롯 10 (UVT)</strong></div><textarea rows="4" id="map_10" style="width: 100%;"></textarea><div><strong>슬롯 11 (Accessories)</strong></div><textarea rows="4" id="map_11" style="width: 100%;"></textarea><div><strong>슬롯 12 (슬롯12)</strong></div><textarea rows="4" id="map_12" style="width: 100%;"></textarea></div>
+    </div>
+
+    <div style="margin-top:12px;">
+      <strong>부속장치(옵션) 매핑 편집</strong>
+      <textarea id="optionMapping" rows="4" style="width:100%;"></textarea>
+      <div class="small">각 줄: CODE:Description</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const errBox = document.getElementById('err');
+  const showErr = (msg) => { errBox.textContent = msg; errBox.style.display='block'; };
+  const clearErr = () => { errBox.style.display='none'; errBox.textContent=''; };
+
+  // 0) 데이터 로드
+  const defaultFamilies = JSON.parse(document.getElementById('familyData').textContent || '{}');
+  let families = JSON.parse(JSON.stringify(defaultFamilies));
+  let currentKey = Object.keys(families)[0] || null;
+
+  // 1) 유틸
+  const q = (s) => document.querySelector(s);
+  const qa = (s) => Array.from(document.querySelectorAll(s));
+
+  // 옵션 파서
+  const defaultOptDesc = { AL:'AL1 + MRB', A1:'MRB + RES', A2:'AL2 + MRB', B:'Counter', C:'Count Reset', K:'Key Lock', CS2:'Charge 통신' };
+  const defaultOptCodes = Object.keys(defaultOptDesc);
+
+  function allOptionMatches(s, cs){
+    const m=[]; for(let i=0;i<s.length;i++){ cs.forEach(c=>{ if(s.substr(i,c.length)===c) m.push({code:c,start:i,end:i+c.length}); }); }
+    return m;
+  }
+  function filterInvalidOptionCombos(cs){
+    const u=[...cs];
+    if(u.filter(x=>x==='AL').length>1){ const f=u.indexOf('AL'); for(let i=u.length-1;i>f;i--) if(u[i]==='AL') u.splice(i,1); }
+    const keys=u.filter(x=>['K','C'].includes(x));
+    if(keys.length>1) keys.slice(1).forEach(k=>{ const idx=u.indexOf(k); if(idx>-1) u.splice(idx,1); });
+    return u;
+  }
+  function bestOptionCombination(s,o,f){
+    const codes=[...new Set([...(o?Object.keys(o):[]),...(f||[])])].sort((a,b)=>b.length-a.length);
+    const ms=allOptionMatches(s,codes);
+    let best=[],score=0;
+    (function bt(i,path){
+      if(i>=ms.length){
+        const filt=filterInvalidOptionCombos(path.map(x=>x.code));
+        const sc=filt.reduce((a,c)=>a+c.length,0);
+        if(sc>score){score=sc;best=filt;} return;
+      }
+      bt(i+1,path);
+      const cur=ms[i];
+      if(!path.some(p=>!(p.end<=cur.start||p.start>=cur.end))) bt(i+1,path.concat(cur));
+    })(0,[]);
+    return best.length?best:codes.filter(c=>s.includes(c));
+  }
+
+  // 2) 렌더러
+  function renderFamilyList(){
+    const c = document.getElementById('familyContainer');
+    c.innerHTML = '';
+    Object.keys(families).forEach(key=>{
+      const wrap = document.createElement('div');
+      wrap.className = 'family-item';
+      const b = document.createElement('button');
+      b.textContent = families[key].display || key;
+      b.dataset.key = key;
+      const del = document.createElement('button');
+      del.textContent = '삭제';
+      del.className = 'del-btn';
+      del.dataset.delKey = key;
+      del.style.marginLeft='6px';
+      wrap.append(b, del);
+      c.appendChild(wrap);
+    });
+  }
+
+  function selectFamily(key){
+    clearErr();
+    currentKey = key;
+    const f = families[key];
+    if(!f){ showErr('선택한 제품군을 찾을 수 없습니다.'); return; }
+    document.getElementById('currentFamilyName').textContent = `(${f.display || key})`;
+    document.getElementById('displayName').value = f.display || key;
+
+    // 슬롯 UI
+    const slotDiv = document.getElementById('slotConfig'); slotDiv.innerHTML='';
+    (f.slotLens||[]).forEach((len,i)=>{
+      const row=document.createElement('div'); row.className='slot-row';
+      const b1=document.createElement('div'); b1.className='slot-box';
+      b1.innerHTML = `<label>슬롯 ${i} 길이:<br><input class="slot-len" data-idx="${i}" type="number" min="1" value="${len||1}"></label>`;
+      const b2=document.createElement('div'); b2.className='slot-box';
+      const label = f.slotLabels && f.slotLabels[i] ? f.slotLabels[i] : `슬롯${i}`;
+      b2.innerHTML = `<label>라벨:<br><input class="slot-label" data-idx="${i}" value="${label}"></label>`;
+      row.append(b1,b2);
+      slotDiv.append(row);
+    });
+
+    // 매핑 UI
+    const mapDiv=document.getElementById('mappingEditors'); mapDiv.innerHTML='';
+    (f.maps||[]).forEach((map,i)=>{
+      const lbl=document.createElement('div');
+      const label = (f.slotLabels && f.slotLabels[i]) ? f.slotLabels[i] : `슬롯${i}`;
+      lbl.innerHTML = `<strong>슬롯 ${i} (${label})</strong>`;
+      const ta=document.createElement('textarea');
+      ta.rows=4; ta.style.width='100%'; ta.id=`map_${i}`;
+      ta.value = Object.entries(map||{}).map(([k,v])=>`${k}:${v}`).join('\n');
+      mapDiv.append(lbl,ta);
+    });
+
+    // 옵션 UI
+    const omap = f.optionMap || {};
+    document.getElementById('optionMapping').value = Object.entries(omap).map(([k,v]) => `${k}:${v}`).join('\n');
+  }
+
+  // 3) 동작
+  function detectFamily(raw){
+    const u=raw.toUpperCase();
+    for(const k in families){
+      const head = (families[k].maps||[])[0] || {};
+      for(const p in head){ if(u.startsWith(p)) return k; }
+    }
+    return Object.keys(families)[0];
+  }
+
+  function decode(){
+    clearErr();
+    const raw = document.getElementById('modelInput').value.replace(/\s|-/g,'').toUpperCase();
+    const re = document.getElementById('resultArea');
+    if(!raw){ re.innerHTML='<div style="color:#b91c1c">입력 없음</div>'; return; }
+
+    const famKey = detectFamily(raw);
+    const f = families[famKey];
+    if(!f){ showErr('해당 형식에 맞는 제품군을 찾을 수 없습니다.'); return; }
+
+    let idx=0, rows=[['Series','',f.display||famKey]];
+    const lens=f.slotLens||[], labels=f.slotLabels||[], maps=f.maps||[];
+    for(let i=0;i<lens.length;i++){
+      if(i===lens.length-1){
+        const optStr=raw.substr(idx);
+        const codes=bestOptionCombination(optStr,f.optionMap,defaultOptCodes);
+        codes.forEach(c=>rows.push(['부속장치',c,(f.optionMap&&f.optionMap[c])||defaultOptDesc[c]||'정의 없음']));
+        break;
+      }
+      const l=lens[i]||1; if(raw.length-idx<l) break;
+      const cd=raw.substr(idx,l); idx+=l;
+      rows.push([labels[i]||`슬롯${i}`, cd, (maps[i]&&maps[i][cd])||'정의 없음']);
+    }
+    let html='<div class="table-container"><table><thead><tr><th>항목</th><th>코드</th><th>설명</th></tr></thead><tbody>';
+    rows.forEach(r=>{ html+=`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`; });
+    html+='</tbody></table></div>';
+    re.innerHTML=html;
+  }
+
+  function stashEditsIntoMemory(){
+    if(!currentKey || !families[currentKey]) return;
+    const f = families[currentKey];
+    f.display = document.getElementById('displayName').value.trim() || f.display || currentKey;
+
+    // 슬롯
+    const lens=[], labels=[];
+    qa('.slot-len').forEach(inp => { const i=+inp.dataset.idx; lens[i]=Math.max(1, +inp.value||1); });
+    qa('.slot-label').forEach(inp => { const i=+inp.dataset.idx; labels[i]=inp.value||`슬롯${i}`; });
+    if(lens.length) f.slotLens = lens;
+    if(labels.length) f.slotLabels = labels;
+
+    // 매핑
+    f.maps = (f.maps && Array.isArray(f.maps)) ? f.maps : [];
+    f.maps = f.slotLens.map((_,i)=>{
+      const ta = document.getElementById(`map_${i}`);
+      if(!ta) return {};
+      const o={};
+      ta.value.split(/\n+/).forEach(line=>{
+        const [k, ...rest] = line.split(':');
+        const v = rest.join(':');
+        if(k && v !== undefined) o[k.trim()] = v.trim();
+      });
+      return o;
+    });
+
+    // 옵션
+    const no={};
+    document.getElementById('optionMapping').value.split(/\n+/).forEach(line=>{
+      const [k,...rest] = line.split(':');
+      const v = rest.join(':');
+      if(k && v !== undefined) no[k.trim()] = v.trim();
+    });
+    f.optionMap = no;
+  }
+
+  function saveIntoFamilyDataScript(){
+    try{
+      stashEditsIntoMemory();
+      const el = document.getElementById('familyData');
+      el.textContent = JSON.stringify(families, null, 2);
+      // 포커스 잃지 않도록 안내만
+      alert('문서 내부 설정(familyData)이 갱신되었습니다.');
+    }catch(e){ showErr('familyData 갱신 실패: '+e.message); }
+  }
+
+  async function saveToDisk(){
+    try{
+      // 먼저 문서 내부 반영
+      saveIntoFamilyDataScript();
+
+      const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      if(window.showSaveFilePicker){
+        const handle = await window.showSaveFilePicker({
+          suggestedName: document.title.replace(/\s+/g,'_') + '.html',
+          types: [{ description:'HTML', accept:{ 'text/html':['.html','.htm'] } }]
+        });
+        const w = await handle.createWritable();
+        await w.write(html); await w.close();
+        alert('파일에 저장되었습니다.');
+      }else{
+        const blob = new Blob([html], {type:'text/html;charset=utf-8'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = '형명판독기_설정포함.html';
+        document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+        alert('브라우저가 파일 시스템 API를 지원하지 않아 다운로드로 저장했습니다.');
+      }
+    }catch(e){ showErr('저장 실패: '+e.message); }
+  }
+
+  // 4) 이벤트 바인딩 (모바일에서도 안정적으로 동작하도록)
+  document.getElementById('decodeBtn').addEventListener('click', decode);
+  document.getElementById('toggleSettingsBtn').addEventListener('click', ()=>{
+    const p=document.getElementById('settingsPanel');
+    p.style.display = (p.style.display==='none' || !p.style.display) ? 'block' : 'none';
+  });
+  document.getElementById('saveFamilyBtn').addEventListener('click', saveIntoFamilyDataScript);
+  document.getElementById('saveToDiskBtn').addEventListener('click', saveToDisk);
+
+  // 제품군 추가
+  document.getElementById('addFamilyBtn').addEventListener('click', ()=>{
+    const k = (document.getElementById('newFamilyKey').value || '').trim();
+    const d = (document.getElementById('newFamilyName').value || '').trim() || k;
+    if(!k) { alert('ID를 입력하세요.'); return; }
+    if(families[k]){ alert('이미 존재하는 ID입니다.'); return; }
+    families[k] = { display:d, storageKey:k, slotLens:[2], slotLabels:['슬롯0'], maps:[{}], optionMap:{} };
+    renderFamilyList();
+    selectFamily(k);
+    document.getElementById('newFamilyKey').value='';
+    document.getElementById('newFamilyName').value='';
+  });
+
+  // 제품군 선택/삭제 (델리게이션)
+  document.getElementById('familyContainer').addEventListener('click', (e)=>{
+    const keySel = e.target.dataset.key;
+    const keyDel = e.target.dataset.delKey;
+    if(keySel){ selectFamily(keySel); }
+    else if(keyDel){
+      const keys = Object.keys(families);
+      if(keys.length<=1){ alert('최소 1개 제품군은 남아야 합니다.'); return; }
+      if(!confirm(`제품군 '${keyDel}'을(를) 삭제할까요?`)) return;
+      delete families[keyDel];
+      // 선택한 것이 지워졌다면 첫 제품군으로
+      if(currentKey === keyDel){
+        currentKey = Object.keys(families)[0] || null;
+      }
+      renderFamilyList();
+      if(currentKey) selectFamily(currentKey);
+      else{
+        // 전부 없어지는 일은 없지만, 방어
+        document.getElementById('currentFamilyName').textContent='';
+        document.getElementById('slotConfig').innerHTML='';
+        document.getElementById('mappingEditors').innerHTML='';
+        document.getElementById('optionMapping').value='';
+      }
+    }
+  });
+
+  // 슬롯 +/-
+  document.getElementById('addSlotBtn').addEventListener('click', ()=>{
+    if(!currentKey) return;
+    const f=families[currentKey];
+    f.slotLens = (f.slotLens||[]).concat([2]);
+    f.slotLabels = (f.slotLabels||[]).concat([`슬롯${f.slotLens.length-1}`]);
+    f.maps = (f.maps||[]).concat([{}]);
+    selectFamily(currentKey);
+  });
+  document.getElementById('removeSlotBtn').addEventListener('click', ()=>{
+    if(!currentKey) return;
+    const f=families[currentKey];
+    if((f.slotLens||[]).length>1){
+      f.slotLens.pop(); f.slotLabels.pop(); f.maps.pop();
+      selectFamily(currentKey);
+    }else{
+      alert('슬롯은 최소 1개 필요합니다.');
+    }
+  });
+
+// ===== 형명 추출기 (AN-13D3-13H, AH10D3-10A 등) =====
+function extractModel(text) {
+  const rawLines = text.toUpperCase().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const cleanLine = ln => ln
+    .replace(/[–—−]/g, '-') // en/em dash → hyphen
+    .replace(/\s*[-–—−]\s*/g, '-')
+    .replace(/[^A-Z0-9-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const lines = rawLines
+    .map(cleanLine)
+    .map(ln => [ln, ln.replace(/\s+/g, '')]) // 여백 제거 버전도 함께 검사
+    .flat()
+    .filter(Boolean);
+
+  const regs = [
+    /\b[A-Z]{1,3}-?\d{2}[A-Z]\d-?\d{2}[A-Z]\b/g,    // AN-13D3-13H / AH-10D3-10A / AH10D3-10A
+    /\b[A-Z]{1,3}(?:-?[A-Z0-9]){7,}\b/g                 // 여유 패턴(하이픈 1~2개 포함, 숫자 포함)
+  ];
+
+  const normalizeCandidate = s => s
+    .replace(/[–—−]/g, '-')
+    .replace(/\s*[-–—−]\s*/g, '-')
+    .replace(/\s+/g, '')
+    .replace(/-{2,}/g, '-')
+    .replace(/O(?=\d)/g, '0')
+    .replace(/(\d)O/g, '$10');
+
+  let cands = [];
+  for (const r of regs) {
+    for (const ln of lines) {
+      const ms = [...ln.matchAll(r)];
+      for (const m of ms) {
+        const cand = normalizeCandidate(m[0]);
+        if (/\d/.test(cand)) cands.push(cand);
+      }
+    }
+  }
+
+  // 여유 패턴이 없는 경우를 대비해 8~16자 알파뉴메릭/하이픈 뭉치도 수집
+  if (!cands.length) {
+    const loose = /[A-Z0-9-]{8,16}/g;
+    for (const ln of lines) {
+      const ms = [...ln.matchAll(loose)];
+      ms.forEach(m => cands.push(normalizeCandidate(m[0])));
+    }
+  }
+
+  cands = [...new Set(cands)];
+  cands = cands.filter(s => s.includes('-'));
+  if (!cands.length) return null;
+
+  // 점수: 하이픈 2개 선호, 숫자 2개 이상, 길이 적당(8~20), A로 시작 선호
+  const score = s => {
+    let sc = 0;
+    if ((s.match(/-/g) || []).length >= 2) sc += 3;
+    if ((s.match(/\d/g) || []).length >= 2) sc += 2;
+    if (/^A[A-Z]/.test(s)) sc += 2;
+    const coreLen = s.replace(/-/g, '').length;
+    sc += Math.max(0, 14 - Math.abs(coreLen - 10));
+    return sc;
+  };
+  cands.sort((a, b) => score(b) - score(a));
+  const best = cands[0] || null;
+  if (!best) return null;
+  if (!/-/.test(best)) return null;
+  if (!/^[A-Z0-9-]{6,}$/.test(best)) return null;
+  return best;
+}
+
+  // ---- OCR 핸들러 교체 시작 ----
+async function ensureTesseract() {
+  if (window.Tesseract) {
+    if (!window.tesseract) window.tesseract = window.Tesseract;
+    return window.Tesseract;
+  }
+  // 1차: jsDelivr
+  await new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js';
+    s.crossOrigin = 'anonymous';
+    s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+  if (window.Tesseract) {
+    if (!window.tesseract) window.tesseract = window.Tesseract;
+    return window.Tesseract;
+  }
+  throw new Error('Tesseract 라이브러리 로드 실패');
+}
+
+// 긴 네트워크/연산 지연에서 UI가 멈춘 것처럼 보이지 않도록 타임아웃을 건다.
+async function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, rej) => {
+    timer = setTimeout(() => rej(new Error(label || `작업이 ${ms / 1000}초 안에 끝나지 않았습니다.`)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const NAMEPLATE_TOP_RATIO_PRIMARY = 0.45;
+const NAMEPLATE_TOP_RATIO_SECONDARY = 0.55;
+const NAMEPLATE_TOP_RATIOS = [0.45, 0.55, 0.7, 0.85, 1.0];
+const OCR_UPSCALE_FACTOR = 2;
+const OCR_CONTRAST_BOOST = 1.6;
+const OCR_THRESHOLD = 170;
+const MAX_PREVIEW_WIDTH = 640;
+const MAX_PREVIEW_HEIGHT = 420;
+
+async function preprocessCroppedCanvas(canvas, {
+  upscaleFactor = OCR_UPSCALE_FACTOR,
+  contrast = OCR_CONTRAST_BOOST,
+  threshold = OCR_THRESHOLD
+} = {}) {
+  if (!canvas) return null;
+
+  const target = document.createElement('canvas');
+  target.width = Math.max(1, Math.round(canvas.width * upscaleFactor));
+  target.height = Math.max(1, Math.round(canvas.height * upscaleFactor));
+
+  const ctx = target.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, target.width, target.height);
+
+  const imgData = ctx.getImageData(0, 0, target.width, target.height);
+  const data = imgData.data;
+  const clamp = v => Math.max(0, Math.min(255, v));
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    // Grayscale
+    let gray = 0.299 * r + 0.587 * g + 0.114 * b;
+    // Contrast boost
+    gray = (gray - 128) * contrast + 128;
+    gray = clamp(gray);
+    // Threshold to binary
+    const bin = gray >= threshold ? 255 : 0;
+    data[i] = data[i + 1] = data[i + 2] = bin;
+    data[i + 3] = 255;
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+
+  return await new Promise((resolve, reject) => {
+    target.toBlob(b => b ? resolve(b) : reject(new Error('이미지 전처리 실패')), 'image/png', 1);
+  });
+}
+
+async function cropTopRegion(file, topRatio = NAMEPLATE_TOP_RATIO_PRIMARY) {
+  if (!file) return null;
+
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('이미지 로드 실패'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('이미지 디코딩 실패'));
+    el.src = dataUrl;
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = Math.round(img.height * topRatio);
+
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+
+  return await preprocessCroppedCanvas(canvas);
+}
+
+function normalizeNameplateText(text) {
+  return (text || '')
+    .toUpperCase()
+    .replace(/[–—−]/g, '-')
+    .replace(/\s*[-–—−]\s*/g, '-')
+    .replace(/O(?=\d)/g, '0')
+    .replace(/(\d)O/g, '$10')
+    .replace(/[^A-Z0-9-\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractNameplateModelOnly(text) {
+  const rawLines = (text || '').toUpperCase().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const cleanLine = ln => ln
+    .replace(/[–—−]/g, '-')
+    .replace(/\s*[-–—−]\s*/g, '-')
+    .replace(/[^A-Z0-9-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const lines = rawLines
+    .map(cleanLine)
+    .map(ln => [ln, ln.replace(/\s+/g, '')])
+    .flat()
+    .filter(Boolean);
+
+  const regs = [
+    /\b[A-Z]{1,3}-?\d{2}[A-Z]\d-?\d{2}[A-Z]\b/g,
+    /\b[A-Z]{1,3}(?:-?[A-Z0-9]){7,}\b/g
+  ];
+
+  const normalizeCandidate = s => s
+    .replace(/[–—−]/g, '-')
+    .replace(/\s*[-–—−]\s*/g, '-')
+    .replace(/\s+/g, '')
+    .replace(/-{2,}/g, '-')
+    .replace(/O(?=\d)/g, '0')
+    .replace(/(\d)O/g, '$10');
+
+  let cands = [];
+  for (const r of regs) {
+    for (const ln of lines) {
+      const matches = ln.match(r);
+      if (matches) cands.push(...matches.map(normalizeCandidate));
+    }
+  }
+
+  cands = [...new Set(cands)].filter(s => s.includes('-'));
+  if (!cands.length) return null;
+
+  const score = s => {
+    let sc = 0;
+    if ((s.match(/-/g) || []).length >= 2) sc += 3;
+    if ((s.match(/\d/g) || []).length >= 2) sc += 2;
+    if (/^A[A-Z]/.test(s)) sc += 2;
+    const coreLen = s.replace(/-/g, '').length;
+    sc += Math.max(0, 14 - Math.abs(coreLen - 10));
+    return sc;
+  };
+  cands.sort((a, b) => score(b) - score(a));
+  const best = cands[0] || null;
+  if (!best) return null;
+  if (!/-/.test(best)) return null;
+  if (!/^[A-Z0-9-]{6,}$/.test(best)) return null;
+  return best;
+}
+
+function extractNameplateModelPlusCodes(text, forcedModel = null) {
+  const norm = normalizeNameplateText(text || '');
+  if (!norm) return null;
+
+  const model = forcedModel || extractNameplateModelOnly(text || '');
+  if (!model) return null;
+
+  const rawLines = (text || '').toUpperCase().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+  const canon = s => s
+    .toUpperCase()
+    .replace(/[–—−]/g, '-')
+    .replace(/\s*[-–—−]\s*/g, '-')
+    .replace(/\s+/g, '')
+    .trim();
+
+  const modelCanon = canon(model);
+  let modelLineIdx = -1;
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const lineCanon = canon(rawLines[i]);
+    if (lineCanon.includes(modelCanon)) {
+      modelLineIdx = i;
+      break;
+    }
+  }
+
+  const candidateLines = [];
+  if (modelLineIdx >= 0) {
+    candidateLines.push(rawLines[modelLineIdx]);
+    if (modelLineIdx + 1 < rawLines.length) candidateLines.push(rawLines[modelLineIdx + 1]);
+  } else {
+    candidateLines.push(norm);
+  }
+
+  const auxRe = /\b[A-Z0-9]{6,12}\b/g;
+  const hasExp = /\bEXP\b/.test(norm);
+
+  const aux = [];
+  for (const ln of candidateLines) {
+    const cleaned = ln
+      .toUpperCase()
+      .replace(/[–—−]/g, '-')
+      .replace(/[^A-Z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const m = cleaned.match(auxRe);
+    if (m) aux.push(...m);
+  }
+
+  const uniq = [];
+  const seen = new Set();
+  const modelNoDash = modelCanon.replace(/-/g, '');
+  for (const t of aux) {
+    const tt = t.trim();
+    if (!tt) continue;
+    if (/^\d+$/.test(tt)) continue;
+    if (canon(tt) === modelCanon) continue;
+    if (canon(tt) === modelNoDash) continue;
+    if (seen.has(tt)) continue;
+    seen.add(tt);
+    uniq.push(tt);
+    if (uniq.length >= 2) break;
+  }
+
+  const parts = [model];
+  if (uniq.length) parts.push(...uniq);
+  if (hasExp) parts.push('EXP');
+
+  return parts.join(' ');
+}
+
+function splitAuxSequence(seq) {
+  const s = (seq || '').replace(/[^A-Z0-9]/g, '');
+  const len = s.length;
+  if (len < 6) return [];
+
+  if (len >= 6 && len <= 12) return [s];
+
+  const preferTwoTokenSplit = () => {
+    let best = null;
+    for (let a = 6; a <= 12; a++) {
+      for (let b = 6; b <= 12; b++) {
+        if (a + b !== len) continue;
+        const score = (10 - Math.abs(10 - a)) + (10 - Math.abs(10 - b));
+        if (!best || score > best.score) best = { a, b, score };
+      }
+    }
+    return best;
+  };
+
+  const twoToken = preferTwoTokenSplit();
+  if (twoToken) return [s.slice(0, twoToken.a), s.slice(twoToken.a)];
+
+  const tokens = [];
+  let pos = 0;
+  while (len - pos >= 6 && tokens.length < 2) {
+    const remain = len - pos;
+    const take = Math.min(12, Math.max(6, remain - 6));
+    const chunk = s.slice(pos, pos + take);
+    if (chunk.length >= 6 && chunk.length <= 12) tokens.push(chunk);
+    pos += take;
+  }
+  return tokens;
+}
+
+function extractAuxTokensFromText(text, model) {
+  const canon = (s) => (s || '')
+    .toUpperCase()
+    .replace(/[–—−]/g, '-')
+    .replace(/\s*[-–—−]\s*/g, '-')
+    .replace(/\s+/g, '')
+    .trim();
+
+  const modelCanon = canon(model || '');
+  const upper = (text || '').toUpperCase();
+  const lines = upper.split(/\r?\n/);
+  const lineCanon = lines.map(l => canon(l));
+  const modelLineIdx = lineCanon.findIndex(l => l.includes(modelCanon) || l.includes(modelCanon.replace(/-/g, '')));
+
+  const auxTokens = [];
+  const decomposition = [];
+  const usedLines = [];
+  let expDetected = false;
+
+  const pushToken = (tok, sourceLabel, relation, fromChunk) => {
+    const t = (tok || '').trim();
+    if (!t) return;
+    if (t.length < 6 || t.length > 12) return;
+    if (/^\d+$/.test(t)) return;
+    const canonTok = canon(t);
+    if (!canonTok) return;
+    if (canonTok === modelCanon || canonTok === modelCanon.replace(/-/g, '')) return;
+    if (auxTokens.find(a => a.value === canonTok)) return;
+    auxTokens.push({ value: canonTok, raw: t, source: sourceLabel, relation, chunk: fromChunk });
+  };
+
+  const removeModelFromLine = (line) => {
+    let res = line;
+    if (modelCanon) {
+      const escaped = modelCanon.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+      res = res.replace(new RegExp(escaped, 'g'), ' ');
+      const noDash = modelCanon.replace(/-/g, '');
+      if (noDash) res = res.replace(new RegExp(noDash, 'g'), ' ');
+    }
+    return res;
+  };
+
+  if (modelLineIdx < 0) {
+    decomposition.push('모델 라인을 찾지 못해 aux 추출 생략');
+    return { tokens: [], hasExp: false, decomposition, modelLineIdx: -1, usedLines: [] };
+  }
+
+  const targetIdx = [];
+  if (modelLineIdx + 1 < lines.length) targetIdx.push(modelLineIdx + 1);
+  if (modelLineIdx + 2 < lines.length) targetIdx.push(modelLineIdx + 2);
+
+  targetIdx.forEach((idx) => {
+    const relation = idx === modelLineIdx + 1 ? 'next-line' : 'second-next';
+    let line = lines[idx] || '';
+    if (/EXP\b/.test(line)) {
+      expDetected = true;
+      line = line.replace(/EXP\b/g, ' ');
+    }
+    const cleanedLine = removeModelFromLine(line || '');
+    usedLines.push({ index: idx, line: cleanedLine.trim() });
+    const spaced = (cleanedLine.match(/\b[A-Z0-9]{6,12}\b/g) || []);
+    if (spaced.length) {
+      decomposition.push(`(${relation}) spaced 원본: ${cleanedLine.trim()} -> ${spaced.join(', ')}`);
+      for (const tok of spaced) pushToken(tok, 'spaced', relation, cleanedLine.trim());
+    }
+
+    const gluedSource = (cleanedLine.replace(/[^A-Z0-9]/g, ' ') || '').match(/[A-Z0-9]{6,}/g) || [];
+    for (const seq of gluedSource) {
+      const tokens = splitAuxSequence(seq);
+      decomposition.push(`(${relation}) glued 원본: ${seq} -> ${tokens.join(', ') || '없음'}`);
+      for (const tok of tokens) pushToken(tok, 'glued', relation, seq);
+    }
+  });
+
+  return { tokens: auxTokens, hasExp: expDetected, decomposition, modelLineIdx, usedLines };
+}
+
+function gatherAuxFromContexts(model, contexts) {
+  const canonModel = (model || '').toUpperCase().replace(/[–—−]/g, '-').replace(/\s+/g, '');
+  const auxMap = new Map();
+  const excluded = [];
+  const decompositionLogs = [];
+  let expDetected = false;
+  const modelLineInfos = [];
+  const auxSources = [];
+
+  const evaluateAuxToken = (tok) => {
+    const value = tok?.value || '';
+    const len = value.length;
+    const digits = (value.match(/\d/g) || []).length;
+    const alphas = (value.match(/[A-Z]/g) || []).length;
+    const digitRatio = len ? digits / len : 0;
+    if (len < 6 || len > 12) return { exclude: true, reason: '길이 6~12 아님' };
+    if (/^\d+$/.test(value)) return { exclude: true, reason: '순수 숫자' };
+    if (/\d{4,}/.test(value)) return { exclude: true, reason: '숫자 4개 이상 연속' };
+    if (digitRatio >= 0.5) return { exclude: true, reason: '숫자 비율 50% 이상' };
+    if (len > 10 && digits >= 3) return { exclude: true, reason: '길이 > 10 & 숫자 3개 이상' };
+
+    let score = 0;
+    if (alphas && alphas / len >= 0.7) score += 3;
+    if (len >= 6 && len <= 8) score += 2;
+    if (tok.relation === 'next-line' || tok.relation === 'second-next') score += 3;
+    if (score <= 0) return { exclude: true, reason: '유효 가점 없음' };
+    return { exclude: false, score };
+  };
+
+  for (const ctx of contexts || []) {
+    const text = ctx?.text || '';
+    const label = ctx?.label || 'N/A';
+    const canonText = normalizeNameplateText(text).replace(/\s+/g, '');
+    if (!canonText.includes(canonModel) && !canonText.includes(canonModel.replace(/-/g, ''))) {
+      continue;
+    }
+    const { tokens, hasExp, decomposition, modelLineIdx, usedLines } = extractAuxTokensFromText(text, model);
+    if (Array.isArray(decomposition)) decompositionLogs.push(...decomposition.map(d => `${label}: ${d}`));
+    if (hasExp) expDetected = true;
+    if (typeof modelLineIdx === 'number' && modelLineIdx >= 0) {
+      modelLineInfos.push(`${label}: model line index ${modelLineIdx}`);
+      if (Array.isArray(usedLines) && usedLines.length) {
+        auxSources.push(`${label}: ` + usedLines.map(u => `#${u.index}(${u.line})`).join(', '));
+      }
+    }
+    for (const tok of tokens) {
+      const evalResult = evaluateAuxToken(tok);
+      if (evalResult.exclude) {
+        excluded.push(`${tok.raw || tok.value} (${label}): ${evalResult.reason}`);
+        continue;
+      }
+
+      const key = tok.value;
+      if (!auxMap.has(key)) {
+        auxMap.set(key, {
+          value: tok.raw || tok.value,
+          canon: key,
+          count: 0,
+          bestScore: evalResult.score,
+          relation: tok.relation,
+          sources: new Set(),
+        });
+      }
+      const entry = auxMap.get(key);
+      entry.count += 1;
+      entry.bestScore = Math.max(entry.bestScore, evalResult.score);
+      entry.sources.add(label + (tok.relation ? ` (${tok.relation})` : ''));
+    }
+  }
+
+  const ranked = Array.from(auxMap.values()).map(entry => {
+    const finalScore = entry.bestScore + entry.count * 2;
+    return { ...entry, finalScore, sources: Array.from(entry.sources) };
+  }).sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return b.finalScore - a.finalScore;
+  });
+
+  const selected = ranked.slice(0, 2);
+  const aux = selected.map(t => t.value);
+  const debug = {
+    selected: selected.map(t => `${t.value} (score ${t.finalScore}, source: ${t.sources.join(', ') || 'N/A'})`),
+    excluded,
+    decomposition: decompositionLogs,
+    expDetected,
+    modelLines: modelLineInfos,
+    sourceLines: auxSources,
+    counts: ranked.map(r => `${r.value}: ${r.count}회 (score ${r.finalScore})`)
+  };
+
+  return { aux, expDetected, sources: selected.flatMap(s => s.sources), debug };
+}
+
+const STRICT_MODEL_REGEX = /^[A-Z]{1,3}-[A-Z0-9]{2,6}-[A-Z0-9]{2,6}$/;
+const MODEL_PREFIX_BONUS = /^(AN|AS|DN|DS|AH|DH)/;
+
+function normalizeModelCandidate(s) {
+  return (s || '')
+    .toUpperCase()
+    .replace(/[–—−]/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*[-–—−]\s*/g, '-')
+    .trim();
+}
+
+function collectModelCandidates(rawText, label, pool) {
+  if (!rawText) return;
+  const lines = (rawText || '')
+    .split(/\r?\n/)
+    .map(normalizeModelCandidate)
+    .filter(Boolean);
+
+  const register = (cand) => {
+    const model = normalizeModelCandidate(cand);
+    const hyphenCount = (model.match(/-/g) || []).length;
+    const hasAlpha = /[A-Z]/.test(model);
+    const hasDigit = /\d/.test(model);
+    if (hyphenCount < 2) return;
+    if (!hasAlpha || !hasDigit) return;
+
+    if (!pool.has(model)) {
+      pool.set(model, {
+        candidate: model,
+        count: 0,
+        strictHits: 0,
+        numericOnly: /^[0-9-]+$/.test(model) && !hasAlpha,
+        prefixBonus: MODEL_PREFIX_BONUS.test(model),
+        hyphenCount,
+        sources: [],
+        contexts: []
+      });
+    }
+    const entry = pool.get(model);
+    entry.count += 1;
+    if (STRICT_MODEL_REGEX.test(model)) entry.strictHits += 1;
+    if (!entry.sources.includes(label)) entry.sources.push(label);
+    entry.contexts.push({ label, text: rawText });
+  };
+
+  for (const ln of lines) {
+    const canonLine = normalizeModelCandidate(ln);
+    register(canonLine);
+    const tokens = canonLine.split(/\s+/).filter(Boolean);
+    for (const tok of tokens) {
+      register(tok);
+    }
+  }
+}
+
+function pickBestModelCandidate(pool) {
+  const list = Array.from(pool.values());
+  const scored = list.map(entry => {
+    const coreLen = entry.candidate.replace(/-/g, '').length;
+    let score = 0;
+    if (entry.strictHits > 0) score += 20;
+    if (entry.numericOnly) score -= 15;
+    if (entry.prefixBonus) score += 4;
+    if (entry.hyphenCount >= 2) score += 5;
+    if (/[A-Z]/.test(entry.candidate) && /\d/.test(entry.candidate)) score += 5;
+    score += Math.max(0, 12 - Math.abs(coreLen - 10));
+    score += Math.max(0, entry.count - 1) * 3;
+    entry.score = score;
+    return { ...entry, score };
+  });
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.strictHits !== a.strictHits) return b.strictHits - a.strictHits;
+    return b.count - a.count;
+  });
+
+  return scored[0] || null;
+}
+
+// iOS Safari에서 메모리 부족으로 워커가 중단되는 문제를 줄이기 위해
+// 업로드 이미지를 적당히 리사이즈해서 전달한다.
+async function prepareImage(file) {
+  if (!file) return null;
+
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('이미지 로드 실패'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('이미지 디코딩 실패'));
+    el.src = dataUrl;
+  });
+
+  const maxSide = 2000;
+  const needResize = Math.max(img.width, img.height) > maxSide;
+  if (!needResize) return file;
+
+  const scale = maxSide / Math.max(img.width, img.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob(b => b ? resolve(b) : reject(new Error('이미지 변환 실패')), 'image/jpeg', 0.92);
+  });
+  return blob;
+}
+
+function renderOcrRaw(text) {
+  const rawArea = document.getElementById('ocrRawText');
+  const toggle = document.getElementById('showRawOcr');
+  console.log('[OCR raw]', text);
+  if (!rawArea) return;
+  if (toggle && !toggle.checked) {
+    rawArea.style.display = 'none';
+    return;
+  }
+  rawArea.style.display = 'block';
+  rawArea.value = (text || '').trim();
+}
+
+const roiState = {
+  img: null,
+  dataUrl: '',
+  naturalWidth: 0,
+  naturalHeight: 0,
+  scale: 1,
+  roi: null,
+  canvas: null,
+  ctx: null
+};
+
+function updateRoiInfo(text) {
+  const info = document.getElementById('roiInfo');
+  if (!info) return;
+  info.textContent = text || '';
+}
+
+function toggleRoiBox(show) {
+  const box = document.getElementById('roiBox');
+  if (box) box.style.display = show ? 'block' : 'none';
+}
+
+async function loadPreviewImage(file) {
+  if (!file) return;
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('이미지 로드 실패'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('이미지 디코딩 실패'));
+    el.src = dataUrl;
+  });
+
+  const canvas = document.getElementById('roiCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const scale = Math.min(1, MAX_PREVIEW_WIDTH / img.width, MAX_PREVIEW_HEIGHT / img.height);
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  canvas.width = w;
+  canvas.height = h;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+
+  roiState.img = img;
+  roiState.dataUrl = dataUrl;
+  roiState.naturalWidth = img.width;
+  roiState.naturalHeight = img.height;
+  roiState.scale = scale || 1;
+  roiState.canvas = canvas;
+  roiState.ctx = ctx;
+  roiState.roi = null;
+  updateRoiInfo('ROI 미선택');
+  toggleRoiBox(true);
+}
+
+function redrawRoiOverlay() {
+  const { canvas, ctx, img, roi, scale } = roiState;
+  if (!canvas || !ctx || !img) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  if (roi && roi.width > 2 && roi.height > 2) {
+    ctx.strokeStyle = '#2563eb';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(roi.x, roi.y, roi.width, roi.height);
+    ctx.fillStyle = 'rgba(37, 99, 235, 0.15)';
+    ctx.fillRect(roi.x, roi.y, roi.width, roi.height);
+    const ox = Math.round(roi.x / (scale || 1));
+    const oy = Math.round(roi.y / (scale || 1));
+    const ow = Math.round(roi.width / (scale || 1));
+    const oh = Math.round(roi.height / (scale || 1));
+    updateRoiInfo(`ROI: x=${ox}, y=${oy}, w=${ow}, h=${oh}`);
+  }
+}
+
+function attachRoiCanvas() {
+  const canvas = document.getElementById('roiCanvas');
+  if (!canvas) return;
+  let dragging = false;
+  let start = { x: 0, y: 0 };
+
+  const pos = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX || (e.touches && e.touches[0]?.clientX)) - rect.left) * (canvas.width / rect.width);
+    const y = ((e.clientY || (e.touches && e.touches[0]?.clientY)) - rect.top) * (canvas.height / rect.height);
+    return { x: Math.max(0, Math.min(canvas.width, x)), y: Math.max(0, Math.min(canvas.height, y)) };
+  };
+
+  const endDrag = () => { dragging = false; };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!roiState.img) return;
+    e.preventDefault();
+    dragging = true;
+    start = pos(e);
+    roiState.roi = { x: start.x, y: start.y, width: 0, height: 0 };
+    redrawRoiOverlay();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging || !roiState.img) return;
+    e.preventDefault();
+    const p = pos(e);
+    const x = Math.min(start.x, p.x);
+    const y = Math.min(start.y, p.y);
+    const w = Math.abs(p.x - start.x);
+    const h = Math.abs(p.y - start.y);
+    roiState.roi = { x, y, width: w, height: h };
+    redrawRoiOverlay();
+  });
+
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => {
+    canvas.addEventListener(ev, endDrag);
+  });
+}
+
+function resetRoi() {
+  roiState.roi = null;
+  redrawRoiOverlay();
+  updateRoiInfo('ROI 미선택');
+}
+
+async function cropRoiToBlob(file) {
+  const { roi, img, scale } = roiState;
+  if (!roi || !img || roi.width < 4 || roi.height < 4) return null;
+  const realScale = scale || 1;
+  const sx = roi.x / realScale;
+  const sy = roi.y / realScale;
+  const sw = roi.width / realScale;
+  const sh = roi.height / realScale;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(sw));
+  canvas.height = Math.max(1, Math.round(sh));
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  return preprocessCroppedCanvas(canvas);
+}
+
+const attachOCR = () => {
+  const btn = document.getElementById('ocrBtn');
+  if (!btn) return;
+  // 혹시 기존 리스너가 남아있을 수 있으니 먼저 복제-치환으로 초기화
+  const fresh = btn.cloneNode(true);
+  btn.parentNode.replaceChild(fresh, btn);
+
+  const fi = document.getElementById('imgInput');
+  const roiToggle = document.getElementById('roiToggle');
+  const roiResetBtn = document.getElementById('roiResetBtn');
+  attachRoiCanvas();
+
+  let activeFile = null;
+
+  if (roiResetBtn) {
+    roiResetBtn.addEventListener('click', () => {
+      resetRoi();
+      if (roiToggle) roiToggle.checked = false;
+    });
+  }
+
+  if (fi) {
+    fi.addEventListener('change', async () => {
+      if (!fi.files?.length) { toggleRoiBox(false); return; }
+      try {
+        const prepared = await prepareImage(fi.files[0]);
+        activeFile = prepared || fi.files[0];
+        await loadPreviewImage(activeFile);
+        resetRoi();
+      } catch (e) {
+        console.error(e);
+        showErr('이미지 미리보기 로드 실패: ' + (e.message || e));
+      }
+    });
+  }
+
+  fresh.addEventListener('click', async () => {
+    clearErr();
+    const origLabel = fresh.textContent;
+    const setBusy = (busy, label = '인식 중...') => {
+      fresh.disabled = busy;
+      fresh.textContent = busy ? label : origLabel;
+    };
+
+    if (!fi?.files?.length || !activeFile) { alert('이미지를 선택해주세요.'); return; }
+
+    // 환경 감지
+    const isIOSWebKit =
+      /AppleWebKit/.test(navigator.userAgent) &&
+      (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+       (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1 && !/Windows/.test(navigator.userAgent)));
+
+    // iOS Safari에서 Blob 워커는 보안 정책으로 막힘 → iOS는 외부 URL 워커만 사용
+    const primaryBlob = (location.protocol === 'file:') ? true : false;
+    const attempts = isIOSWebKit ? [false] : [primaryBlob, !primaryBlob].filter((v, i, a) => a.indexOf(v) === i);
+
+    let lastErr = null;
+    let lastRawText = '';
+    const rawLogs = [];
+    const appendRawLog = (label, text) => {
+      const entry = `[${label}]\n${(text || '').trim()}`;
+      rawLogs.push(entry);
+      const combined = rawLogs.join('\n\n');
+      lastRawText = combined;
+      renderOcrRaw(combined);
+    };
+
+    const sourceImage = activeFile;
+    const cropCache = new Map();
+    const cropVariants = NAMEPLATE_TOP_RATIOS.map(ratio => ({
+      ratio,
+      label: `상단 ${Math.round(ratio * 100)}%`
+    }));
+    const psmModes = ['7', '6'];
+    const modelCandidates = new Map();
+
+    const getCrop = async (ratio) => {
+      if (!cropCache.has(ratio)) {
+        cropCache.set(ratio, await cropTopRegion(sourceImage, ratio));
+      }
+      return cropCache.get(ratio);
+    };
+
+    const performAutoOcr = async () => {
+      for (const useBlobWorker of attempts) {
+        let worker;
+        try {
+          setBusy(true, useBlobWorker ? '인식 중... (오프라인 워커)' : '인식 중... (온라인 워커)');
+          const T = await ensureTesseract();
+          worker = await withTimeout(
+            T.createWorker(
+              'eng',
+              undefined,
+              {
+                workerPath: 'https://unpkg.com/tesseract.js@5.1.0/dist/worker.min.js',
+                corePath: 'https://unpkg.com/tesseract.js-core@5.1.0',
+                langPath: 'https://tessdata.projectnaptha.com/4.0.0',
+                workerBlobURL: useBlobWorker
+              }
+            ),
+            10000,
+            'OCR 워커 준비가 지연되고 있습니다. (네트워크 연결을 확인해주세요)'
+          );
+
+          for (const variant of cropVariants) {
+            const cropped = await getCrop(variant.ratio);
+            if (!cropped) continue;
+
+            for (const mode of psmModes) {
+              await withTimeout(worker.setParameters({
+                tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
+                preserve_interword_spaces: '1',
+                user_defined_dpi: '300',
+                tessedit_pageseg_mode: mode,
+              }), 8000, `OCR 파라미터 설정이 지연되고 있습니다. (PSM ${mode}, ${variant.label})`);
+
+              const { data: { text } } = await withTimeout(
+                worker.recognize(cropped),
+                15000,
+                `이미지 인식이 오래 걸립니다. (${variant.label}, PSM ${mode}) 사진 해상도를 낮추거나 네트워크 상태를 확인해주세요.`
+              );
+
+              const rawText = text || '';
+              const attemptLabel = `${variant.label}, PSM ${mode}`;
+              appendRawLog(attemptLabel, rawText);
+              collectModelCandidates(rawText, attemptLabel, modelCandidates);
+            }
+          }
+        } catch (e) {
+          lastErr = e;
+          console.error('OCR 실패, useBlobWorker=', useBlobWorker, e);
+        } finally {
+          setBusy(false);
+          try { await worker?.terminate(); } catch (_) {}
+        }
+      }
+    };
+
+    const performRoiOcr = async () => {
+      const roiBlob = await cropRoiToBlob(sourceImage);
+      if (!roiBlob) {
+        alert('ROI를 먼저 드래그로 지정해주세요.');
+        return false;
+      }
+      const roiLabel = roiState.roi ? `ROI ${Math.round(roiState.roi.width)}x${Math.round(roiState.roi.height)}` : 'ROI';
+      for (const useBlobWorker of attempts) {
+        const roiPool = new Map();
+        const roiContexts = [];
+        let worker;
+        try {
+          setBusy(true, useBlobWorker ? 'ROI 인식 중... (오프라인)' : 'ROI 인식 중... (온라인)');
+          const T = await ensureTesseract();
+          worker = await withTimeout(
+            T.createWorker(
+              'eng',
+              undefined,
+              {
+                workerPath: 'https://unpkg.com/tesseract.js@5.1.0/dist/worker.min.js',
+                corePath: 'https://unpkg.com/tesseract.js-core@5.1.0',
+                langPath: 'https://tessdata.projectnaptha.com/4.0.0',
+                workerBlobURL: useBlobWorker
+              }
+            ),
+            10000,
+            'OCR 워커 준비가 지연되고 있습니다. (ROI 모드)'
+          );
+
+          for (const mode of ['7', '6']) {
+            await withTimeout(worker.setParameters({
+              tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
+              preserve_interword_spaces: '1',
+              user_defined_dpi: '300',
+              tessedit_pageseg_mode: mode,
+            }), 8000, `ROI OCR 파라미터 설정 지연 (PSM ${mode})`);
+
+            const { data: { text } } = await withTimeout(
+              worker.recognize(roiBlob),
+              12000,
+              `ROI 인식 지연 (PSM ${mode})`
+            );
+
+            const rawText = text || '';
+            const label = `${roiLabel}, PSM ${mode}`;
+            appendRawLog(label, rawText);
+            collectModelCandidates(rawText, label, roiPool);
+            roiContexts.push({ label, text: rawText });
+          }
+
+          const best = pickBestModelCandidate(roiPool);
+          if (best && STRICT_MODEL_REGEX.test(best.candidate)) {
+            const auxResult = gatherAuxFromContexts(best.candidate, roiContexts);
+            const parts = [best.candidate];
+            if (auxResult.aux.length) parts.push(...auxResult.aux);
+            if (auxResult.expDetected) parts.push('EXP');
+
+            const combined = parts.join(' ').trim();
+            document.getElementById('modelInput').value = combined;
+            decode();
+
+            const sourceList = (best.sources || []).join(', ');
+            const debugSummary = `선택된 형명 후보: ${best.candidate}\n` +
+              `점수: ${best.score} / 등장횟수: ${best.count} / 엄격 매치: ${best.strictHits}\n` +
+              `발견 위치: ${sourceList || 'N/A'}`;
+            const auxDetail = `aux: ${auxResult.aux.join(', ') || 'N/A'}\n` +
+              `EXP: ${auxResult.expDetected ? '예' : '아니오'}\n` +
+              `출처: ${auxResult.sources.join(' | ') || 'N/A'}\n` +
+              `모델 라인 index: ${(auxResult.debug.modelLines || []).join(' | ') || 'N/A'}\n` +
+              `aux 소스 라인: ${(auxResult.debug.sourceLines || []).join(' | ') || 'N/A'}\n` +
+              `선택된 aux: ${(auxResult.debug.selected || []).join(' | ') || '없음'}\n` +
+              `후보 출현 횟수: ${(auxResult.debug.counts || []).join(' | ') || '없음'}\n` +
+              `제외된 aux: ${(auxResult.debug.excluded || []).join(' | ') || '없음'}\n` +
+              `분해 로그: ${(auxResult.debug.decomposition || []).join(' | ') || '없음'}`;
+            appendRawLog('선택된 aux/EXP (ROI)', auxDetail);
+            appendRawLog('ROI 모델 선택', debugSummary);
+            appendRawLog('ROI 최종 선택', `${combined}\n출처: ${sourceList || 'N/A'}`);
+            return true;
+          }
+        } catch (e) {
+          lastErr = e;
+          console.error('ROI OCR 실패, useBlobWorker=', useBlobWorker, e);
+        } finally {
+          setBusy(false);
+          try { await worker?.terminate(); } catch (_) {}
+        }
+      }
+      return false;
+    };
+
+    const useRoi = roiToggle?.checked && roiState.roi && roiState.roi.width > 4 && roiState.roi.height > 4;
+
+    if (useRoi) {
+      const success = await performRoiOcr();
+      if (success) return;
+      showErr('ROI 인식 실패: 형명 패턴을 찾지 못했습니다. 선택 영역을 조정한 뒤 다시 시도해주세요.');
+      return;
+    }
+
+    await performAutoOcr();
+
+    const best = pickBestModelCandidate(modelCandidates);
+    if (best) {
+      const contextsForBest = Array.isArray(best.contexts) ? best.contexts : [];
+      const auxResult = gatherAuxFromContexts(best.candidate, contextsForBest);
+      const parts = [best.candidate];
+      if (auxResult.aux.length) parts.push(...auxResult.aux);
+      if (auxResult.expDetected) parts.push('EXP');
+
+      const combined = parts.join(' ').trim();
+      document.getElementById('modelInput').value = combined;
+      decode();
+
+      const sourceList = (best.sources || []).join(', ');
+      const debugSummary = `선택된 형명 후보: ${best.candidate}\n` +
+        `점수: ${best.score} / 등장횟수: ${best.count} / 엄격 매치: ${best.strictHits}\n` +
+        `발견 위치: ${sourceList || 'N/A'}`;
+      const auxDetail = `aux: ${auxResult.aux.join(', ') || 'N/A'}\n` +
+        `EXP: ${auxResult.expDetected ? '예' : '아니오'}\n` +
+        `출처: ${auxResult.sources.join(' | ') || 'N/A'}\n` +
+        `모델 라인 index: ${(auxResult.debug.modelLines || []).join(' | ') || 'N/A'}\n` +
+        `aux 소스 라인: ${(auxResult.debug.sourceLines || []).join(' | ') || 'N/A'}\n` +
+        `선택된 aux: ${auxResult.debug.selected.join(' | ') || '없음'}\n` +
+        `후보 출현 횟수: ${(auxResult.debug.counts || []).join(' | ') || '없음'}\n` +
+        `제외된 aux: ${(auxResult.debug.excluded || []).join(' | ') || '없음'}\n` +
+        `분해 로그: ${(auxResult.debug.decomposition || []).join(' | ') || '없음'}`;
+      appendRawLog('선택된 aux/EXP', auxDetail);
+      appendRawLog('최종 선택', debugSummary);
+      return;
+    }
+
+    if (lastRawText) {
+      const candidateList = Array.from(modelCandidates.values())
+        .map(c => `${c.candidate} (점수 ${c.score || 0}, 횟수 ${c.count}, 위치 ${c.sources.join(', ') || 'N/A'})`)
+        .join('\n');
+      if (candidateList) appendRawLog('형명 후보 목록', candidateList);
+      renderOcrRaw(lastRawText);
+      toggleRoiBox(true);
+      if (roiToggle) roiToggle.checked = true;
+      showErr('자동 인식 실패. 아래 이미지에서 형명 줄을 박스로 드래그해서 선택 후 다시 OCR 하세요.');
+      return;
+    }
+
+    // 여기까지 오면 모든 시도가 실패한 것
+    const msg =
+      (lastErr && lastErr.message) ||
+      (lastErr && lastErr.reason && String(lastErr.reason)) ||
+      (lastErr && lastErr.type) ||
+      (lastErr && lastErr.target && lastErr.target.src && ('load fail: ' + lastErr.target.src)) ||
+      '알 수 없는 오류';
+    toggleRoiBox(true);
+    if (roiToggle) roiToggle.checked = true;
+    showErr('OCR 실패: ' + msg + '\n(네트워크 연결을 확인하거나, ROI로 형명 줄을 지정해 다시 시도해주세요.)');
+
+    });
+  };
+
+// DOM 뒤에 붙도록 보강
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', attachOCR);
+} else {
+  attachOCR();
+}
+// ---- OCR 핸들러 교체 끝 ----
+
+
+
+
+  // 기본 렌더
+  renderFamilyList();
+  if(currentKey) selectFamily(currentKey);
+})();
+</script>
+
+
+
+</body></html>
