@@ -2146,7 +2146,19 @@ async function ensureTesseract() {
     if (!window.tesseract) window.tesseract = window.Tesseract;
     return window.Tesseract;
   }
-  // 1차: jsDelivr
+  // 1차: unpkg
+  await new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/tesseract.js@5.1.0/dist/tesseract.min.js';
+    s.crossOrigin = 'anonymous';
+    s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+  if (window.Tesseract) {
+    if (!window.tesseract) window.tesseract = window.Tesseract;
+    return window.Tesseract;
+  }
+  // 2차: jsDelivr
   await new Promise((res, rej) => {
     const s = document.createElement('script');
     s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js';
@@ -2159,6 +2171,54 @@ async function ensureTesseract() {
     return window.Tesseract;
   }
   throw new Error('Tesseract 라이브러리 로드 실패');
+}
+
+// iOS Safari는 외부 URL Worker를 막으므로, worker 스크립트를 fetch해서 Blob URL로 만들어 우회
+async function fetchBlobUrl(url) {
+  try {
+    const res = await fetch(url, { mode: 'cors' });
+    if (!res.ok) throw new Error('fetch fail: ' + url);
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  } catch (e) {
+    console.warn('fetchBlobUrl 실패, 원본 URL 사용:', url, e);
+    return url;
+  }
+}
+
+let _workerBlobUrl = null;
+let _coreBlobUrl = null;
+async function ensureWorkerBlobs() {
+  if (!_workerBlobUrl) {
+    _workerBlobUrl = await fetchBlobUrl('https://unpkg.com/tesseract.js@5.1.0/dist/worker.min.js');
+  }
+  if (!_coreBlobUrl) {
+    _coreBlobUrl = await fetchBlobUrl('https://unpkg.com/tesseract.js-core@5.1.0/tesseract-core-simd-lstm.wasm.js');
+  }
+  return { workerBlobUrl: _workerBlobUrl, coreBlobUrl: _coreBlobUrl };
+}
+
+async function createSafariSafeWorker(T) {
+  // 먼저 Blob URL 방식 시도 (iOS Safari 우회)
+  try {
+    const { workerBlobUrl } = await ensureWorkerBlobs();
+    const worker = await T.createWorker('eng', undefined, {
+      workerPath: workerBlobUrl,
+      corePath: 'https://unpkg.com/tesseract.js-core@5.1.0',
+      langPath: 'https://tessdata.projectnaptha.com/4.0.0',
+      workerBlobURL: false
+    });
+    return worker;
+  } catch (e) {
+    console.warn('Blob URL 워커 실패, 외부 URL 시도:', e);
+  }
+  // 그래도 실패하면 외부 URL 직접 시도
+  return await T.createWorker('eng', undefined, {
+    workerPath: 'https://unpkg.com/tesseract.js@5.1.0/dist/worker.min.js',
+    corePath: 'https://unpkg.com/tesseract.js-core@5.1.0',
+    langPath: 'https://tessdata.projectnaptha.com/4.0.0',
+    workerBlobURL: false
+  });
 }
 
 // 긴 네트워크/연산 지연에서 UI가 멈춘 것처럼 보이지 않도록 타임아웃을 건다.
@@ -2917,16 +2977,6 @@ const attachOCR = () => {
 
     if (!fi?.files?.length || !activeFile) { alert('이미지를 선택해주세요.'); return; }
 
-    // 환경 감지
-    const isIOSWebKit =
-      /AppleWebKit/.test(navigator.userAgent) &&
-      (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
-       (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1 && !/Windows/.test(navigator.userAgent)));
-
-    // iOS Safari에서 Blob 워커는 보안 정책으로 막힘 → iOS는 외부 URL 워커만 사용
-    const primaryBlob = (location.protocol === 'file:') ? true : false;
-    const attempts = isIOSWebKit ? [false] : [primaryBlob, !primaryBlob].filter((v, i, a) => a.indexOf(v) === i);
-
     let lastErr = null;
     let lastRawText = '';
     const rawLogs = [];
@@ -2955,57 +3005,46 @@ const attachOCR = () => {
     };
 
     const performAutoOcr = async () => {
-      for (const useBlobWorker of attempts) {
-        let worker;
-        try {
-          setBusy(true, useBlobWorker ? '인식 중... (오프라인 워커)' : '인식 중... (온라인 워커)');
-          const T = await ensureTesseract();
-          worker = await withTimeout(
-            T.createWorker(
-              'eng',
-              undefined,
-              {
-                workerPath: 'https://unpkg.com/tesseract.js@5.1.0/dist/worker.min.js',
-                corePath: 'https://unpkg.com/tesseract.js-core@5.1.0',
-                langPath: 'https://tessdata.projectnaptha.com/4.0.0',
-                workerBlobURL: useBlobWorker
-              }
-            ),
-            10000,
-            'OCR 워커 준비가 지연되고 있습니다. (네트워크 연결을 확인해주세요)'
-          );
+      let worker;
+      try {
+        setBusy(true, '인식 중...');
+        const T = await ensureTesseract();
+        worker = await withTimeout(
+          createSafariSafeWorker(T),
+          25000,
+          'OCR 워커 준비가 지연되고 있습니다. (네트워크 연결을 확인해주세요)'
+        );
 
-          for (const variant of cropVariants) {
-            const cropped = await getCrop(variant.ratio);
-            if (!cropped) continue;
+        for (const variant of cropVariants) {
+          const cropped = await getCrop(variant.ratio);
+          if (!cropped) continue;
 
-            for (const mode of psmModes) {
-              await withTimeout(worker.setParameters({
-                tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
-                preserve_interword_spaces: '1',
-                user_defined_dpi: '300',
-                tessedit_pageseg_mode: mode,
-              }), 8000, `OCR 파라미터 설정이 지연되고 있습니다. (PSM ${mode}, ${variant.label})`);
+          for (const mode of psmModes) {
+            await withTimeout(worker.setParameters({
+              tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
+              preserve_interword_spaces: '1',
+              user_defined_dpi: '300',
+              tessedit_pageseg_mode: mode,
+            }), 8000, `OCR 파라미터 설정이 지연되고 있습니다. (PSM ${mode}, ${variant.label})`);
 
-              const { data: { text } } = await withTimeout(
-                worker.recognize(cropped),
-                15000,
-                `이미지 인식이 오래 걸립니다. (${variant.label}, PSM ${mode}) 사진 해상도를 낮추거나 네트워크 상태를 확인해주세요.`
-              );
+            const { data: { text } } = await withTimeout(
+              worker.recognize(cropped),
+              20000,
+              `이미지 인식이 오래 걸립니다. (${variant.label}, PSM ${mode}) 사진 해상도를 낮추거나 네트워크 상태를 확인해주세요.`
+            );
 
-              const rawText = text || '';
-              const attemptLabel = `${variant.label}, PSM ${mode}`;
-              appendRawLog(attemptLabel, rawText);
-              collectModelCandidates(rawText, attemptLabel, modelCandidates);
-            }
+            const rawText = text || '';
+            const attemptLabel = `${variant.label}, PSM ${mode}`;
+            appendRawLog(attemptLabel, rawText);
+            collectModelCandidates(rawText, attemptLabel, modelCandidates);
           }
-        } catch (e) {
-          lastErr = e;
-          console.error('OCR 실패, useBlobWorker=', useBlobWorker, e);
-        } finally {
-          setBusy(false);
-          try { await worker?.terminate(); } catch (_) {}
         }
+      } catch (e) {
+        lastErr = e;
+        console.error('OCR 실패:', e);
+      } finally {
+        setBusy(false);
+        try { await worker?.terminate(); } catch (_) {}
       }
     };
 
@@ -3016,85 +3055,74 @@ const attachOCR = () => {
         return false;
       }
       const roiLabel = roiState.roi ? `ROI ${Math.round(roiState.roi.width)}x${Math.round(roiState.roi.height)}` : 'ROI';
-      for (const useBlobWorker of attempts) {
-        const roiPool = new Map();
-        const roiContexts = [];
-        let worker;
-        try {
-          setBusy(true, useBlobWorker ? 'ROI 인식 중... (오프라인)' : 'ROI 인식 중... (온라인)');
-          const T = await ensureTesseract();
-          worker = await withTimeout(
-            T.createWorker(
-              'eng',
-              undefined,
-              {
-                workerPath: 'https://unpkg.com/tesseract.js@5.1.0/dist/worker.min.js',
-                corePath: 'https://unpkg.com/tesseract.js-core@5.1.0',
-                langPath: 'https://tessdata.projectnaptha.com/4.0.0',
-                workerBlobURL: useBlobWorker
-              }
-            ),
-            10000,
-            'OCR 워커 준비가 지연되고 있습니다. (ROI 모드)'
+      const roiPool = new Map();
+      const roiContexts = [];
+      let worker;
+      try {
+        setBusy(true, 'ROI 인식 중...');
+        const T = await ensureTesseract();
+        worker = await withTimeout(
+          createSafariSafeWorker(T),
+          25000,
+          'OCR 워커 준비가 지연되고 있습니다. (ROI 모드)'
+        );
+
+        for (const mode of ['7', '6']) {
+          await withTimeout(worker.setParameters({
+            tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
+            preserve_interword_spaces: '1',
+            user_defined_dpi: '300',
+            tessedit_pageseg_mode: mode,
+          }), 8000, `ROI OCR 파라미터 설정 지연 (PSM ${mode})`);
+
+          const { data: { text } } = await withTimeout(
+            worker.recognize(roiBlob),
+            20000,
+            `ROI 인식 지연 (PSM ${mode})`
           );
 
-          for (const mode of ['7', '6']) {
-            await withTimeout(worker.setParameters({
-              tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
-              preserve_interword_spaces: '1',
-              user_defined_dpi: '300',
-              tessedit_pageseg_mode: mode,
-            }), 8000, `ROI OCR 파라미터 설정 지연 (PSM ${mode})`);
-
-            const { data: { text } } = await withTimeout(
-              worker.recognize(roiBlob),
-              12000,
-              `ROI 인식 지연 (PSM ${mode})`
-            );
-
-            const rawText = text || '';
-            const label = `${roiLabel}, PSM ${mode}`;
-            appendRawLog(label, rawText);
-            collectModelCandidates(rawText, label, roiPool);
-            roiContexts.push({ label, text: rawText });
-          }
-
-          const best = pickBestModelCandidate(roiPool);
-          if (best && STRICT_MODEL_REGEX.test(best.candidate)) {
-            const auxResult = gatherAuxFromContexts(best.candidate, roiContexts);
-            const parts = [best.candidate];
-            if (auxResult.aux.length) parts.push(...auxResult.aux);
-            if (auxResult.expDetected) parts.push('EXP');
-
-            const combined = parts.join(' ').trim();
-            document.getElementById('modelInput').value = combined;
-            decode();
-
-            const sourceList = (best.sources || []).join(', ');
-            const debugSummary = `선택된 형명 후보: ${best.candidate}\n` +
-              `점수: ${best.score} / 등장횟수: ${best.count} / 엄격 매치: ${best.strictHits}\n` +
-              `발견 위치: ${sourceList || 'N/A'}`;
-            const auxDetail = `aux: ${auxResult.aux.join(', ') || 'N/A'}\n` +
-              `EXP: ${auxResult.expDetected ? '예' : '아니오'}\n` +
-              `출처: ${auxResult.sources.join(' | ') || 'N/A'}\n` +
-              `모델 라인 index: ${(auxResult.debug.modelLines || []).join(' | ') || 'N/A'}\n` +
-              `aux 소스 라인: ${(auxResult.debug.sourceLines || []).join(' | ') || 'N/A'}\n` +
-              `선택된 aux: ${(auxResult.debug.selected || []).join(' | ') || '없음'}\n` +
-              `후보 출현 횟수: ${(auxResult.debug.counts || []).join(' | ') || '없음'}\n` +
-              `제외된 aux: ${(auxResult.debug.excluded || []).join(' | ') || '없음'}\n` +
-              `분해 로그: ${(auxResult.debug.decomposition || []).join(' | ') || '없음'}`;
-            appendRawLog('선택된 aux/EXP (ROI)', auxDetail);
-            appendRawLog('ROI 모델 선택', debugSummary);
-            appendRawLog('ROI 최종 선택', `${combined}\n출처: ${sourceList || 'N/A'}`);
-            return true;
-          }
-        } catch (e) {
-          lastErr = e;
-          console.error('ROI OCR 실패, useBlobWorker=', useBlobWorker, e);
-        } finally {
-          setBusy(false);
-          try { await worker?.terminate(); } catch (_) {}
+          const rawText = text || '';
+          const label = `${roiLabel}, PSM ${mode}`;
+          appendRawLog(label, rawText);
+          collectModelCandidates(rawText, label, roiPool);
+          roiContexts.push({ label, text: rawText });
         }
+
+        const best = pickBestModelCandidate(roiPool);
+        if (best && STRICT_MODEL_REGEX.test(best.candidate)) {
+          const auxResult = gatherAuxFromContexts(best.candidate, roiContexts);
+          const parts = [best.candidate];
+          if (auxResult.aux.length) parts.push(...auxResult.aux);
+          if (auxResult.expDetected) parts.push('EXP');
+
+          const combined = parts.join(' ').trim();
+          document.getElementById('modelInput').value = combined;
+          decode();
+
+          const sourceList = (best.sources || []).join(', ');
+          const debugSummary = `선택된 형명 후보: ${best.candidate}\n` +
+            `점수: ${best.score} / 등장횟수: ${best.count} / 엄격 매치: ${best.strictHits}\n` +
+            `발견 위치: ${sourceList || 'N/A'}`;
+          const auxDetail = `aux: ${auxResult.aux.join(', ') || 'N/A'}\n` +
+            `EXP: ${auxResult.expDetected ? '예' : '아니오'}\n` +
+            `출처: ${auxResult.sources.join(' | ') || 'N/A'}\n` +
+            `모델 라인 index: ${(auxResult.debug.modelLines || []).join(' | ') || 'N/A'}\n` +
+            `aux 소스 라인: ${(auxResult.debug.sourceLines || []).join(' | ') || 'N/A'}\n` +
+            `선택된 aux: ${(auxResult.debug.selected || []).join(' | ') || '없음'}\n` +
+            `후보 출현 횟수: ${(auxResult.debug.counts || []).join(' | ') || '없음'}\n` +
+            `제외된 aux: ${(auxResult.debug.excluded || []).join(' | ') || '없음'}\n` +
+            `분해 로그: ${(auxResult.debug.decomposition || []).join(' | ') || '없음'}`;
+          appendRawLog('선택된 aux/EXP (ROI)', auxDetail);
+          appendRawLog('ROI 모델 선택', debugSummary);
+          appendRawLog('ROI 최종 선택', `${combined}\n출처: ${sourceList || 'N/A'}`);
+          return true;
+        }
+      } catch (e) {
+        lastErr = e;
+        console.error('ROI OCR 실패:', e);
+      } finally {
+        setBusy(false);
+        try { await worker?.terminate(); } catch (_) {}
       }
       return false;
     };
