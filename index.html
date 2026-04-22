@@ -2234,19 +2234,44 @@ async function withTimeout(promise, ms, label) {
   }
 }
 
-const NAMEPLATE_TOP_RATIO_PRIMARY = 0.45;
-const NAMEPLATE_TOP_RATIO_SECONDARY = 0.55;
-const NAMEPLATE_TOP_RATIOS = [0.45, 0.55, 0.7, 0.85, 1.0];
-const OCR_UPSCALE_FACTOR = 2;
-const OCR_CONTRAST_BOOST = 1.6;
-const OCR_THRESHOLD = 170;
+const OCR_UPSCALE_FACTOR = 3;
+const OCR_CONTRAST_BOOST = 1.8;
+const OCR_THRESHOLD = 160;
 const MAX_PREVIEW_WIDTH = 640;
 const MAX_PREVIEW_HEIGHT = 420;
 
+// 적응형 이진화: 블록별 평균을 기준으로 임계값을 동적 적용 (홀로그램 대응)
+function adaptiveThreshold(data, width, height, blockSize = 32, C = 10) {
+  const gray = new Uint8Array(width * height);
+  for (let i = 0; i < width * height; i++) {
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    gray[i] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+  }
+  const half = Math.floor(blockSize / 2);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sum = 0, count = 0;
+      for (let dy = -half; dy <= half; dy++) {
+        for (let dx = -half; dx <= half; dx++) {
+          const ny = y + dy, nx = x + dx;
+          if (ny >= 0 && ny < height && nx >= 0 && nx < width) {
+            sum += gray[ny * width + nx];
+            count++;
+          }
+        }
+      }
+      const mean = sum / count;
+      const bin = gray[y * width + x] < mean - C ? 0 : 255;
+      const idx = (y * width + x) * 4;
+      data[idx] = data[idx + 1] = data[idx + 2] = bin;
+      data[idx + 3] = 255;
+    }
+  }
+}
+
 async function preprocessCroppedCanvas(canvas, {
   upscaleFactor = OCR_UPSCALE_FACTOR,
-  contrast = OCR_CONTRAST_BOOST,
-  threshold = OCR_THRESHOLD
+  useAdaptive = true
 } = {}) {
   if (!canvas) return null;
 
@@ -2255,24 +2280,26 @@ async function preprocessCroppedCanvas(canvas, {
   target.height = Math.max(1, Math.round(canvas.height * upscaleFactor));
 
   const ctx = target.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, target.width, target.height);
 
   const imgData = ctx.getImageData(0, 0, target.width, target.height);
-  const data = imgData.data;
-  const clamp = v => Math.max(0, Math.min(255, v));
 
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i], g = data[i + 1], b = data[i + 2];
-    // Grayscale
-    let gray = 0.299 * r + 0.587 * g + 0.114 * b;
-    // Contrast boost
-    gray = (gray - 128) * contrast + 128;
-    gray = clamp(gray);
-    // Threshold to binary
-    const bin = gray >= threshold ? 255 : 0;
-    data[i] = data[i + 1] = data[i + 2] = bin;
-    data[i + 3] = 255;
+  if (useAdaptive) {
+    adaptiveThreshold(imgData.data, target.width, target.height, 40, 8);
+  } else {
+    const data = imgData.data;
+    const clamp = v => Math.max(0, Math.min(255, v));
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      let gray = 0.299 * r + 0.587 * g + 0.114 * b;
+      gray = (gray - 128) * OCR_CONTRAST_BOOST + 128;
+      gray = clamp(gray);
+      const bin = gray >= OCR_THRESHOLD ? 255 : 0;
+      data[i] = data[i + 1] = data[i + 2] = bin;
+      data[i + 3] = 255;
+    }
   }
 
   ctx.putImageData(imgData, 0, 0);
@@ -2282,7 +2309,8 @@ async function preprocessCroppedCanvas(canvas, {
   });
 }
 
-async function cropTopRegion(file, topRatio = NAMEPLATE_TOP_RATIO_PRIMARY) {
+// 이미지를 가로 슬라이스로 잘라서 반환 (형명이 있는 줄을 집중적으로 스캔)
+async function cropHorizontalStrip(file, yStartRatio, yEndRatio) {
   if (!file) return null;
 
   const dataUrl = await new Promise((resolve, reject) => {
@@ -2299,14 +2327,42 @@ async function cropTopRegion(file, topRatio = NAMEPLATE_TOP_RATIO_PRIMARY) {
     el.src = dataUrl;
   });
 
+  const sy = Math.round(img.height * yStartRatio);
+  const sh = Math.round(img.height * (yEndRatio - yStartRatio));
+  if (sh < 4) return null;
+
   const canvas = document.createElement('canvas');
   canvas.width = img.width;
-  canvas.height = Math.round(img.height * topRatio);
+  canvas.height = sh;
 
   const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, sy, img.width, sh, 0, 0, img.width, sh);
 
   return await preprocessCroppedCanvas(canvas);
+}
+
+async function cropTopRegion(file, topRatio = 0.45) {
+  return cropHorizontalStrip(file, 0, topRatio);
+}
+
+// 형명 패턴이 있을 가능성이 높은 슬라이스 목록 생성
+// 명판 구조: 상단 타이틀(AIR CIRCUIT BREAKER) → 형명 줄 → 옵션코드 줄
+// 타이틀은 보통 상단 5~20%, 형명은 15~50% 사이에 위치
+function buildSmartStripVariants() {
+  const strips = [];
+  // 촘촘한 슬라이스: 5% 간격으로 전체를 커버
+  const sliceHeight = 0.12; // 한 슬라이스 높이 12%
+  const step = 0.05;
+  for (let start = 0.05; start <= 0.75; start += step) {
+    const end = Math.min(1.0, start + sliceHeight);
+    strips.push({ yStart: parseFloat(start.toFixed(2)), yEnd: parseFloat(end.toFixed(2)),
+      label: `슬라이스 ${Math.round(start*100)}~${Math.round(end*100)}%` });
+  }
+  // 넓은 구간도 추가 (보험)
+  strips.push({ yStart: 0, yEnd: 0.5, label: '상단50%' });
+  strips.push({ yStart: 0, yEnd: 0.7, label: '상단70%' });
+  strips.push({ yStart: 0, yEnd: 1.0, label: '전체' });
+  return strips;
 }
 
 function normalizeNameplateText(text) {
@@ -2989,25 +3045,12 @@ const attachOCR = () => {
     };
 
     const sourceImage = activeFile;
-    const cropCache = new Map();
-    const cropVariants = NAMEPLATE_TOP_RATIOS.map(ratio => ({
-      ratio,
-      label: `상단 ${Math.round(ratio * 100)}%`
-    }));
-    const psmModes = ['7', '6'];
     const modelCandidates = new Map();
-
-    const getCrop = async (ratio) => {
-      if (!cropCache.has(ratio)) {
-        cropCache.set(ratio, await cropTopRegion(sourceImage, ratio));
-      }
-      return cropCache.get(ratio);
-    };
 
     const performAutoOcr = async () => {
       let worker;
       try {
-        setBusy(true, '인식 중...');
+        setBusy(true, '인식 중... (스마트 스캔)');
         const T = await ensureTesseract();
         worker = await withTimeout(
           createSafariSafeWorker(T),
@@ -3015,8 +3058,12 @@ const attachOCR = () => {
           'OCR 워커 준비가 지연되고 있습니다. (네트워크 연결을 확인해주세요)'
         );
 
-        for (const variant of cropVariants) {
-          const cropped = await getCrop(variant.ratio);
+        const strips = buildSmartStripVariants();
+        const psmModes = ['7', '6'];
+
+        // 슬라이스별로 OCR 수행, 형명 패턴 발견 즉시 우선순위 높임
+        for (const strip of strips) {
+          const cropped = await cropHorizontalStrip(sourceImage, strip.yStart, strip.yEnd);
           if (!cropped) continue;
 
           for (const mode of psmModes) {
@@ -3025,18 +3072,25 @@ const attachOCR = () => {
               preserve_interword_spaces: '1',
               user_defined_dpi: '300',
               tessedit_pageseg_mode: mode,
-            }), 8000, `OCR 파라미터 설정이 지연되고 있습니다. (PSM ${mode}, ${variant.label})`);
+            }), 8000, `OCR 파라미터 설정 지연 (PSM ${mode}, ${strip.label})`);
 
             const { data: { text } } = await withTimeout(
               worker.recognize(cropped),
               20000,
-              `이미지 인식이 오래 걸립니다. (${variant.label}, PSM ${mode}) 사진 해상도를 낮추거나 네트워크 상태를 확인해주세요.`
+              `이미지 인식 지연 (${strip.label}, PSM ${mode})`
             );
 
             const rawText = text || '';
-            const attemptLabel = `${variant.label}, PSM ${mode}`;
+            const attemptLabel = `${strip.label}, PSM ${mode}`;
             appendRawLog(attemptLabel, rawText);
             collectModelCandidates(rawText, attemptLabel, modelCandidates);
+
+            // 형명 패턴이 이미 충분히 발견됐으면 나머지 슬라이스 스킵
+            const best = pickBestModelCandidate(modelCandidates);
+            if (best && best.strictHits >= 2 && best.score >= 25) {
+              appendRawLog('조기종료', `충분한 후보 발견: ${best.candidate} (score ${best.score})`);
+              return;
+            }
           }
         }
       } catch (e) {
